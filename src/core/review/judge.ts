@@ -1,4 +1,4 @@
-import { Type } from '@earendil-works/pi-ai';
+import { arr, int, lit, obj, str, union } from '@earendil-works/pi-schema';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { silentLogger, type Logger } from '../../logger.ts';
 import type { ReviewContext, ReviewDiscussion } from '../types.ts';
@@ -101,15 +101,21 @@ export interface DiscussionJudgment {
  * (`remove-evidence-line` design, Decision 3). */
 type JudgmentInput = DiscussionJudgment & { evidence?: unknown };
 
-const SubmitJudgmentsParams = Type.Object({
-  judgments: Type.Array(
-    Type.Object({
-      number: Type.Integer(),
-      judgment: Type.Union([Type.Literal('fixed'), Type.Literal('not_fixed'), Type.Literal('uncertain')]),
-      reason: Type.String(),
-    }),
-  ),
-});
+const SubmitJudgmentsParams = obj(
+  {
+    judgments: arr(
+      obj(
+        {
+          number: int(),
+          judgment: union([lit('fixed'), lit('not_fixed'), lit('uncertain')]),
+          reason: str(),
+        },
+        { open: true },
+      ),
+    ),
+  },
+  { open: true },
+);
 
 const JUDGMENT_VALUES: readonly string[] = ['fixed', 'not_fixed', 'uncertain'];
 

@@ -1,4 +1,4 @@
-import { Type } from '@earendil-works/pi-ai';
+import { arr, int, lit, obj, opt, str, union } from '@earendil-works/pi-schema';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { silentLogger, type Logger } from '../../logger.ts';
 import type { ReviewContext } from '../types.ts';
@@ -23,9 +23,12 @@ export function numberFileContent(content: string): string {
   return lines.map((text, index) => `${String(index + 1).padStart(width)} | ${text.replace(/\r$/, '')}`).join('\n');
 }
 
-const GetFileContentParams = Type.Object({
-  path: Type.String({ description: "Path of a file this change's diff touched." }),
-});
+const GetFileContentParams = obj(
+  {
+    path: str({ description: "Path of a file this change's diff touched." }),
+  },
+  { open: true },
+);
 
 /** The file-content tool: read a changed file's full content beyond
  * what the diff hunks show, with line numbers. Restricted to `context.changedFiles` so the
@@ -94,25 +97,25 @@ export function createGetFileContentTool(context: ReviewContext): AgentTool<type
  * `submit_review` calls one run accepts. */
 export const MAX_SUBMIT_ATTEMPTS = 5;
 
-const SubmitReviewParams = Type.Object({
-  findings: Type.Array(
-    Type.Object({
-      file: Type.String(),
-      line: Type.Integer({ description: 'The first line of the problem.' }),
-      endLine: Type.Optional(
-        Type.Integer({ description: 'The last line of the problem. Leave it out when the problem is on one line.' }),
+const SubmitReviewParams = obj(
+  {
+    findings: arr(
+      obj(
+        {
+          file: str(),
+          line: int({ description: 'The first line of the problem.' }),
+          endLine: opt(
+            int({ description: 'The last line of the problem. Leave it out when the problem is on one line.' }),
+          ),
+          severity: union([lit('critical'), lit('high'), lit('medium'), lit('low'), lit('pre_existing')]),
+          summary: str(),
+        },
+        { open: true },
       ),
-      severity: Type.Union([
-        Type.Literal('critical'),
-        Type.Literal('high'),
-        Type.Literal('medium'),
-        Type.Literal('low'),
-        Type.Literal('pre_existing'),
-      ]),
-      summary: Type.String(),
-    }),
-  ),
-});
+    ),
+  },
+  { open: true },
+);
 
 /** The submit-review tool: the agent's only way to report its findings. Each call stands on its own and replaces any
  * earlier call in the same run. A call with one invalid item is rejected

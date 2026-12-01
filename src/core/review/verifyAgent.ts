@@ -1,4 +1,4 @@
-import { Type } from '@earendil-works/pi-ai';
+import { arr, int, lit, nul, obj, opt, str, union } from '@earendil-works/pi-schema';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { silentLogger, type Logger } from '../../logger.ts';
 import type { Finding, ResolvedDiscussion, ReviewContext, ReviewDiscussion } from '../types.ts';
@@ -143,23 +143,32 @@ export interface Decisions {
   declarations: DeclarationDecision[];
 }
 
-const SubmitDecisionsParams = Type.Object({
-  findings: Type.Array(
-    Type.Object({
-      number: Type.Integer(),
-      decision: Type.Union([Type.Literal('keep'), Type.Literal('drop')]),
-      relatesTo: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
-      reason: Type.String(),
-    }),
-  ),
-  declarations: Type.Array(
-    Type.Object({
-      number: Type.Integer(),
-      decision: Type.Union([Type.Literal('resolve'), Type.Literal('keep_open')]),
-      reason: Type.String(),
-    }),
-  ),
-});
+const SubmitDecisionsParams = obj(
+  {
+    findings: arr(
+      obj(
+        {
+          number: int(),
+          decision: union([lit('keep'), lit('drop')]),
+          relatesTo: opt(union([int(), nul()])),
+          reason: str(),
+        },
+        { open: true },
+      ),
+    ),
+    declarations: arr(
+      obj(
+        {
+          number: int(),
+          decision: union([lit('resolve'), lit('keep_open')]),
+          reason: str(),
+        },
+        { open: true },
+      ),
+    ),
+  },
+  { open: true },
+);
 
 /** The sizes of the lists of one run, and the discussion of each declaration. */
 export interface DecisionShape {

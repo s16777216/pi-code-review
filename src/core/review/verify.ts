@@ -1,4 +1,4 @@
-import { Type } from '@earendil-works/pi-ai';
+import { arr, int, lit, obj, str, union } from '@earendil-works/pi-schema';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { silentLogger, type Logger } from '../../logger.ts';
 import type { Finding, ReviewContext, Severity } from '../types.ts';
@@ -77,24 +77,24 @@ export interface FindingVerdict {
   reason: string;
 }
 
-const SeverityParam = Type.Union([
-  Type.Literal('critical'),
-  Type.Literal('high'),
-  Type.Literal('medium'),
-  Type.Literal('low'),
-  Type.Literal('pre_existing'),
-]);
+const SeverityParam = union([lit('critical'), lit('high'), lit('medium'), lit('low'), lit('pre_existing')]);
 
-const SubmitVerdictsParams = Type.Object({
-  verdicts: Type.Array(
-    Type.Object({
-      number: Type.Integer(),
-      verdict: Type.Union([Type.Literal('confirmed'), Type.Literal('rejected'), Type.Literal('uncertain')]),
-      severity: SeverityParam,
-      reason: Type.String(),
-    }),
-  ),
-});
+const SubmitVerdictsParams = obj(
+  {
+    verdicts: arr(
+      obj(
+        {
+          number: int(),
+          verdict: union([lit('confirmed'), lit('rejected'), lit('uncertain')]),
+          severity: SeverityParam,
+          reason: str(),
+        },
+        { open: true },
+      ),
+    ),
+  },
+  { open: true },
+);
 
 const VERDICT_VALUES: readonly string[] = ['confirmed', 'rejected', 'uncertain'];
 const SEVERITY_VALUES: readonly string[] = ['critical', 'high', 'medium', 'low', 'pre_existing'];

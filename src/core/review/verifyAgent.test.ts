@@ -285,7 +285,7 @@ test('the tool rejects a call that is not valid and accepts a corrected call', a
 
 test('the tool has the fields findings and declarations', () => {
   const tool = createSubmitDecisionsTool(shape, () => {});
-  assert.deepEqual(Object.keys(tool.parameters.properties), ['findings', 'declarations']);
+  assert.deepEqual(Object.keys((tool.parameters as { properties: object }).properties), ['findings', 'declarations']);
   assert.ok(new ReviewFailureError('x'));
 });
 
