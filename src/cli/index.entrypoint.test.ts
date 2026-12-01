@@ -158,6 +158,19 @@ test('publish exits 2 when it gets the merge request flags, which the findings f
   assert.match(stderr, /--mr|--project-id/);
 });
 
+test('review exits 2 for a --mr-url that is not a merge request URL', async () => {
+  const { code, stderr } = await runEntrypoint([
+    'review',
+    '--mr-url',
+    'http://127.0.0.1:9/team/app/-/issues/1',
+    '--token',
+    'test-token',
+  ]);
+
+  assert.equal(code, 2);
+  assert.match(stderr, /--mr-url is not a GitLab merge request URL/);
+});
+
 test('an unknown command exits 2', async () => {
   const { code, stderr } = await runEntrypoint(['reveiw']);
 

@@ -32,10 +32,10 @@ See `proposal.md` for the motivation. The GitLab host declares the `review` flag
 
 ### Decision 3: `openChangeRequest` finds the project ID
 
-- `GitLabClient` gets a static method `findProjectId({ apiUrl, token, path, logger, telemetry })`. It sends `GET /projects/<encodeURIComponent(path)>` and returns `String(body.id)`.
+- `GitLabClient.create` takes `projectPath` in place of `projectId`. It sends `GET /projects/<encodeURIComponent(path)>` and keeps `String(body.id)`. The `projectId` getter gives the numeric ID. The constructor comment already expected this lookup in `create`, so no separate static method is needed.
 - The request uses the same `PRIVATE-TOKEN` header, the same retry of a read request, and the same `picr.host_request` span as the other requests.
 - An HTTP 404 gives a `GitLabApiError` with a message that names the path and says that the project does not exist or that the token cannot read it.
-- `openChangeRequest` calls it only for `{ path }`, then creates the client with the numeric ID. The `source` gets the numeric ID.
+- `openChangeRequest` passes `projectPath` only for `{ path }`. The `source` gets `client.projectId`.
 - Alternative: use the encoded path as the project ID in every call. Rejected by the user: the same project would show two project IDs in `picr-telemetry`.
 
 ### Decision 4: Encode the project ID in the request path

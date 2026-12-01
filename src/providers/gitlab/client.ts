@@ -67,9 +67,14 @@ export class GitLabApiError extends Error {
   }
 }
 
-export interface GitLabClientOptions {
+/** The project of a client: its numeric ID, or its path, which `create`
+ * changes to the numeric ID (`add-mr-url-flag`). */
+export type GitLabProjectOption = { projectId: string } | { projectPath: string };
+
+export type GitLabClientOptions = GitLabProjectOption & GitLabConnectionOptions;
+
+export interface GitLabConnectionOptions {
   apiUrl: string;
-  projectId: string;
   /** A GitLab personal or project access token, sent under the `PRIVATE-TOKEN`
    * header. This tool never uses `CI_JOB_TOKEN`/`JOB-TOKEN` — see `design.md`'s
    * "Auth: always a personal/project access token" decision. */
@@ -148,7 +153,7 @@ export interface MergeRequestWriter {
 
 export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
   private readonly apiUrl: string;
-  private readonly projectId: string;
+  private projectIdValue: string;
   private readonly token: string;
   private readonly logger: Logger;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -161,7 +166,7 @@ export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
    * depend on that. */
   private constructor(options: GitLabClientOptions) {
     this.apiUrl = options.apiUrl.replace(/\/+$/, '');
-    this.projectId = options.projectId;
+    this.projectIdValue = 'projectId' in options ? options.projectId : '';
     this.token = options.token;
     this.logger = options.logger ?? silentLogger();
     this.sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -172,7 +177,28 @@ export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
     if (!options.token) {
       throw new ConfigError('GitLabClient requires a non-empty token; refusing to call the GitLab API without one.');
     }
-    return new GitLabClient(options);
+    const client = new GitLabClient(options);
+    if ('projectPath' in options) client.projectIdValue = await client.findProjectId(options.projectPath);
+    return client;
+  }
+
+  /** The numeric project ID, or the ID that the caller gave. */
+  get projectId(): string {
+    return this.projectIdValue;
+  }
+
+  /** Gets the numeric ID of a project path, for example `group/app`. */
+  private async findProjectId(projectPath: string): Promise<string> {
+    const response = await this.request(`/projects/${encodeURIComponent(projectPath)}`, undefined, undefined, true);
+    if (!response.ok) {
+      const reason =
+        response.status === 404
+          ? 'the project does not exist, or the token cannot read it'
+          : `${response.status} ${response.statusText}`;
+      throw new GitLabApiError(`Failed to find the GitLab project ${projectPath}: ${reason}`, response.status);
+    }
+    const body = (await response.json()) as { id: number };
+    return String(body.id);
   }
 
   /** One request in a `picr.host_request` span with the method, the URL path,
@@ -182,13 +208,14 @@ export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
     path: string,
     searchParams?: URLSearchParams,
     init?: { method?: string; body?: string },
+    fromApiRoot = false,
   ): Promise<Response> {
     const method = init?.method ?? 'GET';
-    const urlPath = new URL(`${this.apiUrl}/projects/${this.projectId}${path}`).pathname;
+    const urlPath = new URL(this.urlOf(path, fromApiRoot)).pathname;
     return this.telemetry.startSpan(
       { name: 'picr.host_request', attributes: { 'http.request.method': method, 'url.path': urlPath } },
       async (span) => {
-        const response = await this.send(path, searchParams, init);
+        const response = await this.send(path, searchParams, init, fromApiRoot);
         span.setAttributes({ 'http.response.status_code': response.status });
         if (!response.ok) {
           span.setStatus({ status: 'error', error: { name: 'HttpError', message: `status ${response.status}` } });
@@ -198,12 +225,21 @@ export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
     );
   }
 
+  /** The URL of a project path, or of a path from the API root. The project ID
+   * is encoded, so that a project path also works. */
+  private urlOf(path: string, fromApiRoot: boolean): string {
+    return fromApiRoot
+      ? `${this.apiUrl}${path}`
+      : `${this.apiUrl}/projects/${encodeURIComponent(this.projectIdValue)}${path}`;
+  }
+
   private async send(
     path: string,
     searchParams?: URLSearchParams,
     init?: { method?: string; body?: string },
+    fromApiRoot = false,
   ): Promise<Response> {
-    const url = new URL(`${this.apiUrl}/projects/${this.projectId}${path}`);
+    const url = new URL(this.urlOf(path, fromApiRoot));
     if (searchParams) {
       for (const [key, value] of searchParams) url.searchParams.set(key, value);
     }
