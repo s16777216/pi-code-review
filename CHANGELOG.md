@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.3.0](https://github.com/s16777216/pi-code-review/compare/v0.2.0...v0.3.0) (2026-12-01)
+
+### Features
+
+* accept a judge fixed declaration by its evidence line ([20fce77](https://github.com/s16777216/pi-code-review/commit/20fce774a500a5cfd3082cd8d5d7d23557875e30))
+* add the verify agent that decides the final findings and resolved discussions ([b6891a5](https://github.com/s16777216/pi-code-review/commit/b6891a5fe51d31430eacc6fa4309a230179a5440))
+* carry the review focus to deduplication and record corroboration ([d5fbc76](https://github.com/s16777216/pi-code-review/commit/d5fbc76474fa752abb3008c35a3483bfb7f7c7ab))
+* derive the confidence of a finding and write it to the findings file ([96512f0](https://github.com/s16777216/pi-code-review/commit/96512f0261ee7a15ebef9134adcfd11207e83010))
+* judge open discussions with the discussion judgment step ([8907073](https://github.com/s16777216/pi-code-review/commit/8907073de91caffc7e718ba3c14ba8cf15f49411))
+* keep a declined discussion open in the verify agent ([48e6ff0](https://github.com/s16777216/pi-code-review/commit/48e6ff07d49f88fbf3376bd5f28ab0ce49e45c70))
+* keep a declined or deferred discussion open by the last statement of a person ([2cadf3b](https://github.com/s16777216/pi-code-review/commit/2cadf3bd162bebe5c2875fb091c120666bdc38eb))
+* keep a declined or deferred discussion open in the judge prompt ([9d67d7b](https://github.com/s16777216/pi-code-review/commit/9d67d7b218de72e9444509d9c0aecfdde5600ec2))
+* keep a deferred discussion open in the verify agent prompt ([9ccc744](https://github.com/s16777216/pi-code-review/commit/9ccc744874ea09114c59d4af477992919385bd4f))
+* make the judge the only source of fixed declarations ([a4d587e](https://github.com/s16777216/pi-code-review/commit/a4d587e0c9d5d0b8f87fc9b272f8f060b8058a90))
+* mark a finding that was not verified with the verdict unverified ([3df891d](https://github.com/s16777216/pi-code-review/commit/3df891da93af62c3e706cda5765657d8cbe804aa))
+* put a blank line between the severity and the reason in the finding template ([759eaef](https://github.com/s16777216/pi-code-review/commit/759eaefe0e028ffb8643cc02d8bdcce210504076))
+* remove the discussions from the review agents ([84214d1](https://github.com/s16777216/pi-code-review/commit/84214d1a6a4d0ed5277b4bb837a55a0667678da9))
+* remove the evidence line and the code check of a resolve ([4eb83f2](https://github.com/s16777216/pi-code-review/commit/4eb83f2dabe14bfd541aa386c1ab7b0e85738679))
+* report a finding on a range of lines ([b8b2e7d](https://github.com/s16777216/pi-code-review/commit/b8b2e7d097130a70701df417c4dde21868dd2739))
+* review a merge request from its web URL with --mr-url ([bd68f8d](https://github.com/s16777216/pi-code-review/commit/bd68f8d0054e63171b1ca659db7518ebe7d3403c))
+* run the judge with the review agents ([488f942](https://github.com/s16777216/pi-code-review/commit/488f942365ae6350770d481f4fa8703218425852))
+* run the judge with the review agents under one shared limit ([44784aa](https://github.com/s16777216/pi-code-review/commit/44784aa46cb1c74f182d5e71103aca371edc486c))
+* select the open discussions for the judge without reading the findings ([4e3afff](https://github.com/s16777216/pi-code-review/commit/4e3afffd89eaa00bc96970d1917db4e377ffc388))
+* send a trace of each review and publish run with OTLP ([963930a](https://github.com/s16777216/pi-code-review/commit/963930af042bddb72645ae9ccaebecafbbd6deb3))
+* show the confidence of a finding in the comment ([806143c](https://github.com/s16777216/pi-code-review/commit/806143cbf37b35727cf25f8791dbd34e0e4014c1))
+
+### Bug Fixes
+
+* send the trace to the endpoint of the given env ([111d19f](https://github.com/s16777216/pi-code-review/commit/111d19f734a402c144cc18ce91c45e4ea5ca885a))
+
 ## 0.2.0 (2026-11-13)
 
 ### ⚠ BREAKING CHANGES
