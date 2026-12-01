@@ -689,3 +689,60 @@ test('each request has a host request span with the method, the URL path, and th
   assert.equal(request.parentId, spans.find((span) => span.name === 'picr.review')!.id);
   assert.doesNotMatch(JSON.stringify(spans), /glpat-secret/);
 });
+
+const MR_JSON = { title: 't', description: null, diff_refs: { base_sha: 'b', start_sha: 's', head_sha: 'h' } };
+
+test('GitLabClient.create finds the project ID of a path, with the token, and uses it later', async () => {
+  const { calls, restore } = mockFetch((url) =>
+    url.pathname.endsWith('/projects/group%2Fsub%2Fapp') ? jsonResponse({ id: 42 }) : jsonResponse(MR_JSON),
+  );
+  try {
+    const client = await GitLabClient.create({ apiUrl: API, projectPath: 'group/sub/app', token: 'tok' });
+    assert.equal(client.projectId, '42');
+    await client.getMergeRequest('5');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0]!.url, `${API}/projects/group%2Fsub%2Fapp`);
+    assert.equal(calls[0]!.headers['PRIVATE-TOKEN'], 'tok');
+    assert.match(calls[1]!.url, /\/projects\/42\/merge_requests\/5$/);
+  } finally {
+    restore();
+  }
+});
+
+test('GitLabClient.create tries the project lookup again after a server error', async () => {
+  let tries = 0;
+  const { restore } = mockFetch(() => {
+    tries += 1;
+    return tries === 1 ? new Response('', { status: 502 }) : jsonResponse({ id: 7 });
+  });
+  try {
+    const client = await GitLabClient.create({ apiUrl: API, projectPath: 'a/b', token: 'tok', sleep: async () => {} });
+    assert.equal(client.projectId, '7');
+    assert.equal(tries, 2);
+  } finally {
+    restore();
+  }
+});
+
+test('GitLabClient.create throws a GitLabApiError that names the path when the project is not found', async () => {
+  const { restore } = mockFetch(() => new Response('', { status: 404, statusText: 'Not Found' }));
+  try {
+    await assert.rejects(
+      GitLabClient.create({ apiUrl: API, projectPath: 'a/b', token: 'tok' }),
+      (error: unknown) => error instanceof GitLabApiError && error.status === 404 && /a\/b/.test(error.message),
+    );
+  } finally {
+    restore();
+  }
+});
+
+test('GitLabClient encodes a project ID that is a path', async () => {
+  const { calls, restore } = mockFetch(() => jsonResponse(MR_JSON));
+  try {
+    const client = await GitLabClient.create({ apiUrl: API, projectId: 'a/b', token: 'tok' });
+    await client.getMergeRequest('5');
+    assert.match(calls[0]!.url, /\/projects\/a%2Fb\/merge_requests\/5$/);
+  } finally {
+    restore();
+  }
+});

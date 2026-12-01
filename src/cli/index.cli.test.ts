@@ -143,6 +143,9 @@ test('parsePublishCliOptions rejects a review-only flag', () => {
 test('parsePublishCliOptions rejects the GitLab merge request flags, which the findings file now supplies', () => {
   assert.throws(() => parsePublishCliOptions(['--mr', '7'], gitlabHost.publishFlags));
   assert.throws(() => parsePublishCliOptions(['--project-id', '12'], gitlabHost.publishFlags));
+  assert.throws(() =>
+    parsePublishCliOptions(['--mr-url', 'https://host/a/-/merge_requests/1'], gitlabHost.publishFlags),
+  );
 });
 
 test('parsePublishCliOptions accepts the GitLab URL and token flags', () => {
@@ -157,6 +160,12 @@ test('parseReviewCliOptions still accepts the GitLab merge request flags', () =>
   const options = parseReviewCliOptions(['--mr', '7', '--project-id', '12'], gitlabHost.reviewFlags);
   assert.equal(options.host.mr, '7');
   assert.equal(options.host['project-id'], '12');
+});
+
+test('parseReviewCliOptions accepts the GitLab merge request URL flag', () => {
+  const url = 'http://192.168.6.15/rplb/backend/-/merge_requests/192';
+  const options = parseReviewCliOptions(['--mr-url', url], gitlabHost.reviewFlags);
+  assert.equal(options.host['mr-url'], url);
 });
 
 test('parsePublishCliOptions rejects the timeout flag, which only review accepts', () => {

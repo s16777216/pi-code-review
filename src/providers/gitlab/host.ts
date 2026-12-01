@@ -17,6 +17,7 @@ const REVIEW_FLAGS = {
   'gitlab-url': 'apiUrl',
   'project-id': 'projectId',
   mr: 'mergeRequestIid',
+  'mr-url': 'mrUrl',
   token: 'token',
 } as const satisfies Record<string, keyof GitlabConnectionOverrides>;
 
@@ -63,16 +64,18 @@ export const gitlabHost: CodeHost<GitLabDiffRefs, GitLabSource, GitlabConnection
   },
 
   async openChangeRequest(settings, logger, telemetry) {
+    // A project path from `--mr-url` becomes the numeric ID here, so the
+    // findings file and the trace keep the numeric ID (`add-mr-url-flag`).
     const client = await GitLabClient.create({
       apiUrl: settings.apiUrl,
-      projectId: settings.projectId,
+      ...('id' in settings.project ? { projectId: settings.project.id } : { projectPath: settings.project.path }),
       token: settings.token,
       logger,
       ...(telemetry === undefined ? {} : { telemetry }),
     });
     return {
       changeRequest: new GitLabMergeRequest(client, settings.mergeRequestIid),
-      source: { host: 'gitlab', projectId: settings.projectId, mergeRequestIid: settings.mergeRequestIid },
+      source: { host: 'gitlab', projectId: client.projectId, mergeRequestIid: settings.mergeRequestIid },
     };
   },
 
