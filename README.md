@@ -43,7 +43,7 @@ Most people run only step 1 locally, to see what the AI finds. Step 2 posts comm
 
 ## Requirements and installation
 
-- Node.js 20 or later.
+- Node.js 22.19 or later.
 - A GitLab merge request, and a personal or project access token with the `api` scope and at least Developer access. The tool always uses `PRIVATE-TOKEN`, never `CI_JOB_TOKEN`. See [Auth](#auth).
 - An OpenAI-compatible API endpoint and key. Only `review` needs them.
 

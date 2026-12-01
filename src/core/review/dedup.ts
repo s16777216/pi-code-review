@@ -1,4 +1,4 @@
-import { Type } from '@earendil-works/pi-ai';
+import { arr, int, obj } from '@earendil-works/pi-schema';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { silentLogger, type Logger } from '../../logger.ts';
 import type { Finding, Severity } from '../types.ts';
@@ -123,9 +123,12 @@ function settle(findings: readonly Finding[], groups: readonly (readonly number[
   });
 }
 
-const SubmitGroupsParams = Type.Object({
-  groups: Type.Array(Type.Array(Type.Integer())),
-});
+const SubmitGroupsParams = obj(
+  {
+    groups: arr(arr(int())),
+  },
+  { open: true },
+);
 
 /** The tool of the step: the model's only way to give its groups. A result
  * that is not valid is rejected with the reason, and the model can send a

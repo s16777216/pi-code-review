@@ -148,9 +148,14 @@ test('submit_review rejects a call with one invalid finding and keeps none of it
   assert.equal(calls.length, 0);
 });
 
+/** The properties of a tool's JSON Schema object. */
+function propertiesOf(parameters: object): Record<string, unknown> {
+  return (parameters as { properties: Record<string, unknown> }).properties;
+}
+
 test('the parameters of submit_review have only findings', () => {
   const tool = createSubmitReviewTool(() => {});
-  assert.deepEqual(Object.keys(tool.parameters.properties), ['findings']);
+  assert.deepEqual(Object.keys(propertiesOf(tool.parameters)), ['findings']);
 });
 
 test('submit_review accepts a corrected second call after a rejected first call', async () => {
@@ -200,7 +205,7 @@ test('submit_review ignores a relatesTo of a finding, and the kept finding has n
 
 test('the findings of submit_review have no relatesTo field', () => {
   const tool = createSubmitReviewTool(() => {});
-  const finding = (tool.parameters.properties.findings as unknown as { items: { properties: object } }).items;
+  const finding = (propertiesOf(tool.parameters).findings as { items: { properties: object } }).items;
   assert.deepEqual(Object.keys(finding.properties).sort(), ['endLine', 'file', 'line', 'severity', 'summary']);
 });
 
