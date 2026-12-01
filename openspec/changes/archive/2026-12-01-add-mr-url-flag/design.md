@@ -51,6 +51,6 @@ See `proposal.md` for the motivation. The GitLab host declares the `review` flag
 
 ## Local SPEC.md updates
 
-`openspec-sync-specs` must refresh these folder guides from the implemented code:
+`openspec-sync-specs` refreshed these folder guides from the implemented code (synced, approved by the user):
 - `src/providers/gitlab/SPEC.md` (`gitlab-mr-context`): the `--mr-url` review flag, and the project ID lookup in `client.ts`.
 - `src/cli/SPEC.md` (`review-cli`): the `publish` sentence about flags names `--mr-url` too.
