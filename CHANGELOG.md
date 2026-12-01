@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.3.1](https://github.com/s16777216/pi-code-review/compare/v0.3.0...v0.3.1) (2026-12-01)
+
+### ⚠ BREAKING CHANGES
+
+* pi-code-review needs Node.js 22.19 or later. The pi packages
+  1.7 and the OpenTelemetry exporter need it.
+
+### Bug Fixes
+
+* build the tool schemas with pi-schema and upgrade the pi packages to 1.7 ([1113f24](https://github.com/s16777216/pi-code-review/commit/1113f247d4a12e8126acf61c931b506a3bbcfcd3))
+
 ## [0.3.0](https://github.com/s16777216/pi-code-review/compare/v0.2.0...v0.3.0) (2026-12-01)
 
 ### Features
