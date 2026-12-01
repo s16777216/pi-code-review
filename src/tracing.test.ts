@@ -19,6 +19,7 @@ import {
   parseTraceCarrier,
   secretScrubber,
   textAttributes,
+  traceEndpoint,
   tracingEnabled,
 } from './tracing.ts';
 
@@ -200,6 +201,16 @@ test('a publish root span links to the review trace from the findings file', asy
   assert.equal(publish!.parentSpanContext, undefined);
   assert.equal(publish!.links[0]!.context.spanId, review!.spanContext().spanId);
   assert.equal(publish!.links[0]!.context.traceId, review!.spanContext().traceId);
+});
+
+test('the trace endpoint comes from the given env, not from process.env', () => {
+  assert.equal(traceEndpoint({}), undefined);
+  assert.equal(traceEndpoint({ OTEL_EXPORTER_OTLP_ENDPOINT: ' http://h:4318/ ' }), 'http://h:4318/v1/traces');
+  assert.equal(traceEndpoint({ OTEL_EXPORTER_OTLP_ENDPOINT: 'http://h/otel' }), 'http://h/otel/v1/traces');
+  assert.equal(
+    traceEndpoint({ OTEL_EXPORTER_OTLP_ENDPOINT: 'http://h:4318', OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://t/x' }),
+    'http://t/x',
+  );
 });
 
 test('an endpoint that refuses connections gives one warn line and ends within the limit', async () => {

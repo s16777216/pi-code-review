@@ -322,6 +322,16 @@ export function tracingEnabled(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim() || env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?.trim());
 }
 
+/** The URL that receives the trace, from `env` and not from `process.env`:
+ * `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` as it is, else `OTEL_EXPORTER_OTLP_ENDPOINT`
+ * followed by `/v1/traces`. */
+export function traceEndpoint(env: NodeJS.ProcessEnv): string | undefined {
+  const traces = env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?.trim();
+  if (traces) return traces;
+  const base = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
+  return base ? `${base.replace(/\/+$/, '')}/v1/traces` : undefined;
+}
+
 export interface BuildTelemetryOptions {
   env: NodeJS.ProcessEnv;
   logger: Logger;
@@ -342,7 +352,11 @@ export function buildTelemetry(options: BuildTelemetryOptions): RunTelemetry {
   }
   const timeoutSet = options.env.OTEL_EXPORTER_OTLP_TIMEOUT || options.env.OTEL_EXPORTER_OTLP_TRACES_TIMEOUT;
   const exporter = new FailureTrackingExporter(
-    options.exporter ?? new OTLPTraceExporter(timeoutSet ? {} : { timeoutMillis: TRACE_FLUSH_LIMIT_MS }),
+    options.exporter ??
+      new OTLPTraceExporter({
+        url: traceEndpoint(options.env),
+        ...(timeoutSet ? {} : { timeoutMillis: TRACE_FLUSH_LIMIT_MS }),
+      }),
   );
   const provider = new TracerProvider({
     resource: resourceFromAttributes({ 'service.name': 'pi-code-review', 'service.version': options.version }),
