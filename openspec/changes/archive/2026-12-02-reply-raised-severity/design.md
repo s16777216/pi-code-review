@@ -72,7 +72,7 @@ No migration step. New comments get the new marker. Old comments keep the old ma
 
 ## Local SPEC.md updates
 
-`openspec-sync-specs` must refresh these folder guides from the implemented code:
+`openspec-sync-specs` refreshed these folder guides from the implemented code (synced, approved by the user):
 
 - `src/core/publish/SPEC.md` (`review-output`): `publisher.ts` replies when the severity of a covered finding is higher. `marker.ts` and `discussion.ts` hold the severity in the marker.
 - `src/template/SPEC.md` (`review-output`): the new `RAISED.md`.
