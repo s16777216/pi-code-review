@@ -50,18 +50,21 @@ This feature trusts the author of the merge request. In a CI job, the working di
 
 ## Comment templates
 
-`publish` writes the text of its comments from two optional template files. Put them in a directory, and give the directory to `publish` with `--template-dir` or `PUBLISH_TEMPLATE_DIR`:
+`publish` writes the text of its comments from three optional template files. Put them in a directory, and give the directory to `publish` with `--template-dir` or `PUBLISH_TEMPLATE_DIR`:
 
 | File          | Text                                                                              | Placeholders                                                          |
 | ------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `FINDING.md`  | One finding. It must contain `${summary}`.                                        | `${severity}`, `${confidence}`, `${summary}`, `${file}`, `${line}` |
 | `RESOLVED.md` | The reply that explains a discussion declared fixed. It must contain `${reason}`. | `${reason}`                                                           |
+| `RAISED.md`   | The reply that tells a finding that an open discussion covers has a higher severity. It must contain `${severity}`. | `${previous}`, `${severity}`, `${confidence}`, `${summary}`, `${file}`, `${line}` |
 
 `${confidence}` is `high`, `medium`, or `low`: how sure the review is that the problem is real. It comes from the number of review focuses that found the problem and from the verdict of the verifier. It does not change the severity or the pass or fail result. A finding from a findings file that an older `review` wrote has no confidence, and the placeholder gives `unknown`.
 
 The file names use upper case. A case-sensitive file system, such as the one on Linux, finds only these names.
 
-The package ships a default for each file (`src/template/FINDING.md` and `src/template/RESOLVED.md`). A file with the same name in your directory replaces the default. A file that is not in your directory keeps the default. The default `FINDING.md` is:
+`${previous}` in `RAISED.md` is the severity that the discussion recorded before. The other placeholders of that file read the finding.
+
+The package ships a default for each file (`src/template/FINDING.md`, `src/template/RESOLVED.md`, and `src/template/RAISED.md`). A file with the same name in your directory replaces the default. A file that is not in your directory keeps the default. The default `FINDING.md` is:
 
 ```text
 **Severity**: ${severity}
@@ -77,6 +80,14 @@ The default `RESOLVED.md`, for the reply to a discussion declared fixed, is:
 
 ```text
 **Resolved**: ${reason}
+```
+
+The default `RAISED.md`, for the reply that tells a higher severity, is:
+
+```text
+**Severity raised**: ${previous} → ${severity}
+  
+**Reason**: ${summary}
 ```
 
 ### Rules

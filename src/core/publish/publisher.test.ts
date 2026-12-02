@@ -118,18 +118,30 @@ const NAMING_PARAGRAPH =
 
 function existingDiscussion(
   id: string,
-  options: { own: boolean; resolved: boolean; anchor?: string; newLine?: number },
+  options: {
+    own: boolean;
+    resolved: boolean;
+    anchor?: string;
+    newLine?: number;
+    /** The severity in the marker of the first note. */
+    severity?: string;
+    /** Later notes: the body of each one. */
+    later?: string[];
+  },
 ): HostDiscussion {
   const marker = options.own
     ? options.anchor
-      ? `<!-- pi-code-review anchor=${options.anchor} -->\n`
+      ? `<!-- pi-code-review anchor=${options.anchor}${options.severity ? ` severity=${options.severity}` : ''} -->\n`
       : '<!-- pi-code-review -->\n'
     : '';
   return {
     id,
     position: { file: 'a.ts', line: options.newLine ?? 3, commit: 'old-head' },
     resolved: options.resolved,
-    notes: [{ id: 1, author: options.own ? 'bot' : 'alice', body: `${marker}**[high]** Bug A.` }],
+    notes: [
+      { id: 1, author: options.own ? 'bot' : 'alice', body: `${marker}**[high]** Bug A.` },
+      ...(options.later ?? []).map((body, index) => ({ id: index + 2, author: 'bot', body })),
+    ],
   };
 }
 
@@ -154,7 +166,7 @@ test('publish writes the anchor into the marker', async () => {
   const writer = new FakeGateway();
   await new Publisher(writer).publish([bugA]);
 
-  assert.equal(writer.calls[0]!.body, `<!-- pi-code-review anchor=${ANCHOR} -->\n${BUG_A_PARAGRAPH}`);
+  assert.equal(writer.calls[0]!.body, `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n${BUG_A_PARAGRAPH}`);
 });
 
 test('publish posts nothing for a finding that relates to an open discussion, and logs the skip count', async () => {
@@ -177,7 +189,7 @@ test('publish replies to and reopens a resolved discussion that a finding relate
 
   assert.equal(writer.calls.length, 0);
   assert.deepEqual(writer.replies, [
-    { discussionId: 'd1', body: `<!-- pi-code-review anchor=${ANCHOR} -->\n${BUG_A_PARAGRAPH}` },
+    { discussionId: 'd1', body: `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n${BUG_A_PARAGRAPH}` },
   ]);
   assert.deepEqual(writer.resolvedChanges, [{ discussionId: 'd1', resolved: false }]);
 });
@@ -221,7 +233,7 @@ test('publish replies to and reopens a resolved discussion from this tool that h
 
   assert.equal(writer.calls.length, 0);
   assert.deepEqual(writer.replies, [
-    { discussionId: 'd1', body: `<!-- pi-code-review anchor=${ANCHOR} -->\n${BUG_A_PARAGRAPH}` },
+    { discussionId: 'd1', body: `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n${BUG_A_PARAGRAPH}` },
   ]);
   assert.deepEqual(writer.resolvedChanges, [{ discussionId: 'd1', resolved: false }]);
 });
@@ -303,7 +315,7 @@ test('publish merges two findings on the same line into one discussion and logs 
   assert.equal(writer.calls[0]!.position.line, 3);
   assert.equal(
     writer.calls[0]!.body,
-    `<!-- pi-code-review anchor=${ANCHOR} -->\n${BUG_A_PARAGRAPH}\n\n${NAMING_PARAGRAPH}`,
+    `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n${BUG_A_PARAGRAPH}\n\n${NAMING_PARAGRAPH}`,
   );
   assert.deepEqual(infos, [{ merged: 1 }]);
 });
@@ -357,7 +369,7 @@ test('publish sends one reply and one reopen for two findings that reply to the 
   assert.deepEqual(writer.replies, [
     {
       discussionId: 'd1',
-      body: `<!-- pi-code-review anchor=${ANCHOR} -->\n${BUG_A_PARAGRAPH}\n\n**Severity**: low\n  \n**Confidence**: unknown\n  \n**Reason**: Second.\n\n---`,
+      body: `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n${BUG_A_PARAGRAPH}\n\n**Severity**: low\n  \n**Confidence**: unknown\n  \n**Reason**: Second.\n\n---`,
     },
   ]);
   assert.deepEqual(writer.resolvedChanges, [{ discussionId: 'd1', resolved: false }]);
@@ -583,14 +595,18 @@ test('publish logs a warning and goes on when the comment request fails', async 
 
 // --- output templates (`publish-output-templates`) ---
 
-const TEMPLATES = { finding: '- ${severity}/${file}:${line} ${summary}', resolved: '已修正:${reason}' };
+const TEMPLATES = {
+  finding: '- ${severity}/${file}:${line} ${summary}',
+  resolved: '已修正:${reason}',
+  raised: '${previous} -> ${severity}: ${summary}',
+};
 
 test('publish fills the finding template for one finding', async () => {
   const writer = new FakeGateway();
 
   await new Publisher(writer, { templates: TEMPLATES }).publish([bugA]);
 
-  assert.equal(writer.calls[0]!.body, `<!-- pi-code-review anchor=${ANCHOR} -->\n- high/a.ts:3 Bug A.`);
+  assert.equal(writer.calls[0]!.body, `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n- high/a.ts:3 Bug A.`);
 });
 
 test('publish joins merged findings with a blank line, each from the finding template', async () => {
@@ -599,7 +615,10 @@ test('publish joins merged findings with a blank line, each from the finding tem
   await new Publisher(writer, { templates: { ...TEMPLATES, finding: '- ${summary}' } }).publish([bugA, bugA2]);
 
   assert.equal(writer.calls.length, 1);
-  assert.equal(writer.calls[0]!.body, `<!-- pi-code-review anchor=${ANCHOR} -->\n- Bug A.\n\n- Also a naming problem.`);
+  assert.equal(
+    writer.calls[0]!.body,
+    `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n- Bug A.\n\n- Also a naming problem.`,
+  );
 });
 
 test('publish fills the finding template in a reply to a resolved discussion', async () => {
@@ -609,7 +628,7 @@ test('publish fills the finding template in a reply to a resolved discussion', a
   await new Publisher(writer, { templates: { ...TEMPLATES, finding: '- ${summary}' } }).publish([bugA]);
 
   assert.deepEqual(writer.replies, [
-    { discussionId: 'd1', body: `<!-- pi-code-review anchor=${ANCHOR} -->\n- Bug A.` },
+    { discussionId: 'd1', body: `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n- Bug A.` },
   ]);
 });
 
@@ -620,7 +639,7 @@ test('publish keeps the marker line that the program writes when a template hold
   await new Publisher(writer, { templates: { ...TEMPLATES, finding: `${fake} \${summary}` } }).publish([bugA]);
 
   const [first, ...rest] = writer.calls[0]!.body.split('\n');
-  assert.equal(first, `<!-- pi-code-review anchor=${ANCHOR} -->`);
+  assert.equal(first, `<!-- pi-code-review anchor=${ANCHOR} severity=high -->`);
   assert.equal(rest.join('\n'), `${fake} Bug A.`);
 });
 
@@ -773,4 +792,134 @@ test('publish passes no end line for a single-line finding', async () => {
   const writer = new FakeGateway();
   await new Publisher(writer).publish([bugA]);
   assert.equal('endLine' in writer.calls[0]!.position, false);
+});
+
+// --- reply when the severity is higher (`reply-raised-severity`) ---
+
+const RAISED_TO_HIGH = '**Severity raised**: medium → high\n  \n**Reason**: Bug A.';
+
+test('publish records the highest severity of a merged comment in the marker', async () => {
+  const writer = new FakeGateway();
+  const low: Finding = { ...bugA, severity: 'low', summary: 'Also a naming problem.' };
+
+  await new Publisher(writer).publish([low, bugA]);
+
+  assert.equal(writer.calls.length, 1);
+  assert.ok(writer.calls[0]!.body.startsWith(`<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n`));
+});
+
+test('publish replies in an open discussion when the severity of a covered finding is higher', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: true, resolved: false, anchor: ANCHOR, severity: 'medium' })];
+
+  await new Publisher(writer).publish([bugA]);
+
+  assert.deepEqual(writer.replies, [
+    { discussionId: 'd1', body: `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n${RAISED_TO_HIGH}` },
+  ]);
+  assert.equal(writer.calls.length, 0);
+  assert.deepEqual(writer.resolvedChanges, []);
+});
+
+test('publish does not reply when the severity is the same or lower', async () => {
+  for (const recorded of ['high', 'critical']) {
+    const writer = new FakeGateway();
+    writer.existing = [existingDiscussion('d1', { own: true, resolved: false, anchor: ANCHOR, severity: recorded })];
+
+    await new Publisher(writer).publish([bugA]);
+
+    assert.deepEqual(writer.replies, [], recorded);
+    assert.equal(writer.calls.length, 0, recorded);
+  }
+});
+
+test('publish does not reply again when a later reply of the tool already records the severity', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [
+    existingDiscussion('d1', {
+      own: true,
+      resolved: false,
+      anchor: ANCHOR,
+      severity: 'medium',
+      later: [`<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n${RAISED_TO_HIGH}`],
+    }),
+  ];
+
+  await new Publisher(writer).publish([bugA]);
+
+  assert.deepEqual(writer.replies, []);
+});
+
+test('publish does not reply for a discussion without a recorded severity', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: true, resolved: false, anchor: ANCHOR })];
+
+  await new Publisher(writer).publish([{ ...bugA, severity: 'critical' }]);
+
+  assert.deepEqual(writer.replies, []);
+  assert.equal(writer.calls.length, 0);
+});
+
+test('publish replies one time for the highest severity when two findings are covered by one discussion', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: true, resolved: false, anchor: ANCHOR, severity: 'low' })];
+  const medium: Finding = { ...bugA, severity: 'medium', summary: 'Medium one.' };
+
+  await new Publisher(writer).publish([medium, bugA]);
+
+  assert.equal(writer.replies.length, 1);
+  assert.match(writer.replies[0]!.body, /\*\*Severity raised\*\*: low → high/);
+});
+
+test('publish replies when a finding relates to an open discussion of the tool with a lower severity', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: true, resolved: false, anchor: ANCHOR, severity: 'low' })];
+
+  await new Publisher(writer).publish([
+    { file: 'a.ts', line: 3, severity: 'high', summary: 'Bug A.', relatesTo: 'd1' },
+  ]);
+
+  assert.equal(writer.replies.length, 1);
+  assert.equal(writer.replies[0]!.discussionId, 'd1');
+  // The finding has no anchor, so the marker of the reply holds the anchor of the discussion.
+  assert.equal(
+    writer.replies[0]!.body,
+    `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\n**Severity raised**: low → high\n  \n**Reason**: Bug A.`,
+  );
+});
+
+test('publish does not reply in a discussion from a person', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: false, resolved: false })];
+
+  await new Publisher(writer).publish([
+    { file: 'a.ts', line: 3, severity: 'high', summary: 'Bug A.', relatesTo: 'd1' },
+  ]);
+
+  assert.deepEqual(writer.replies, []);
+});
+
+test('publish writes one warn line and goes on when the raised-severity reply fails', async () => {
+  const writer = new FakeGateway();
+  writer.failReply = true;
+  writer.existing = [existingDiscussion('d1', { own: true, resolved: false, anchor: ANCHOR, severity: 'medium' })];
+  const { logger, warnings } = recordingLogger();
+
+  await new Publisher(writer, { logger }).publish([bugA]);
+
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0]!.discussionId, 'd1');
+  assert.equal(warnings[0]!.previous, 'medium');
+});
+
+test('publish fills the raised-severity template', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: true, resolved: false, anchor: ANCHOR, severity: 'medium' })];
+
+  await new Publisher(writer, { templates: TEMPLATES }).publish([bugA]);
+
+  assert.equal(
+    writer.replies[0]!.body,
+    `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\nmedium -> high: Bug A.`,
+  );
 });

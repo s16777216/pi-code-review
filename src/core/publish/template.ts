@@ -6,7 +6,7 @@ import { BUILTIN_DIR, fillTemplate, placeholderNames, readTemplateFile, Template
 
 export { fillTemplate, TemplateError };
 
-/** The text of the two comments that a person can change
+/** The text of the three comments that a person can change
  * (`publish-output-templates` design). A template is plain text with
  * `${name}` placeholders. */
 export interface CommentTemplates {
@@ -14,6 +14,9 @@ export interface CommentTemplates {
   finding: string;
   /** The reply that explains a resolved discussion. */
   resolved: string;
+  /** The reply that tells a covered finding has a higher severity
+   * (`reply-raised-severity` design, Decision 4). */
+  raised: string;
 }
 
 /** What each template file may fill, and the one placeholder it MUST hold
@@ -21,6 +24,11 @@ export interface CommentTemplates {
 const TEMPLATE_FILES = {
   finding: { file: 'FINDING.md', names: ['severity', 'confidence', 'summary', 'file', 'line'], main: 'summary' },
   resolved: { file: 'RESOLVED.md', names: ['reason'], main: 'reason' },
+  raised: {
+    file: 'RAISED.md',
+    names: ['previous', 'severity', 'confidence', 'summary', 'file', 'line'],
+    main: 'severity',
+  },
 } as const;
 
 type TemplateKind = keyof typeof TEMPLATE_FILES;
