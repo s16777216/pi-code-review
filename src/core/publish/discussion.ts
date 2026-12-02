@@ -1,4 +1,5 @@
-import type { ReviewDiscussion } from '../types.ts';
+import { SEVERITY_RANK } from '../passFail.ts';
+import type { ReviewDiscussion, Severity } from '../types.ts';
 import { hasMarker, stripMarker, UNREVIEWED_MARKER } from './marker.ts';
 
 /** One discussion on a change request, in a shape that does not depend on the
@@ -22,7 +23,9 @@ export interface HostDiscussionNote {
   body: string;
 }
 
-const ANCHOR_IN_MARKER = /^<!-- pi-code-review anchor=([0-9a-f]{16}) -->/;
+/** The marker of a comment about a finding: the anchor, and since the version
+ * that records it, the severity. A marker from an older version has no severity. */
+const FINDING_MARKER = /^<!-- pi-code-review anchor=([0-9a-f]{16})(?: severity=([a-z_]+))? -->/;
 
 /** True when this tool started the discussion: its first note has the marker. */
 export function isFromThisTool(discussion: HostDiscussion): boolean {
@@ -33,7 +36,25 @@ export function isFromThisTool(discussion: HostDiscussion): boolean {
 /** The anchor in the marker of the discussion's first note, or `null`. */
 export function discussionAnchor(discussion: HostDiscussion): string | null {
   const first = discussion.notes[0];
-  return first ? (ANCHOR_IN_MARKER.exec(first.body)?.[1] ?? null) : null;
+  return first ? (FINDING_MARKER.exec(first.body)?.[1] ?? null) : null;
+}
+
+/** The severity in the marker of `body`, or `null` when the marker has none
+ * or a value that is not a severity. */
+export function markerSeverity(body: string): Severity | null {
+  const value = FINDING_MARKER.exec(body)?.[2];
+  return value !== undefined && Object.hasOwn(SEVERITY_RANK, value) ? (value as Severity) : null;
+}
+
+/** The severity that the tool recorded last in `discussion`: the severity in
+ * the marker of the newest note that has one. `null` when no note has one, as
+ * for a discussion that an older version started. */
+export function recordedSeverity(discussion: HostDiscussion): Severity | null {
+  for (const note of [...discussion.notes].reverse()) {
+    const severity = markerSeverity(note.body);
+    if (severity !== null) return severity;
+  }
+  return null;
 }
 
 /** This tool's general comment on files too large to review. */

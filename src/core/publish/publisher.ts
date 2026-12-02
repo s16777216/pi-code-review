@@ -1,10 +1,12 @@
 import { silentLogger, type Logger } from '../../logger.ts';
 import { errorMessage } from '../errorMessage.ts';
+import { SEVERITY_RANK } from '../passFail.ts';
 import type { DiscussionGateway } from '../ports.ts';
-import type { Finding, ResolvedDiscussion, UnreviewedFile } from '../types.ts';
+import type { Finding, ResolvedDiscussion, Severity, UnreviewedFile } from '../types.ts';
 import {
   discussionAnchor,
   isFromThisTool,
+  recordedSeverity,
   unreviewedNoteOf,
   type HostDiscussion,
   type UnreviewedNote,
@@ -25,7 +27,7 @@ export interface PublisherOptions {
 
 /** What `publish` does with one finding, decided before anything is posted
  * (`merge-findings-on-publish` design, Decision 2). */
-type FindingTarget = { kind: 'skip' } | { kind: 'reply'; discussionId: string } | { kind: 'new' };
+type FindingTarget = { kind: 'skip'; discussionId: string } | { kind: 'reply'; discussionId: string } | { kind: 'new' };
 
 /** Findings with the same target: one new discussion at one file and line,
  * or one reply in one discussion. Findings keep their findings file order. */
@@ -38,8 +40,8 @@ interface FindingGroup {
  * could not be read: every finding then gets a new discussion. */
 interface ExistingDiscussions {
   byId: Map<string, HostDiscussion>;
-  /** Anchors of open discussions that this tool started. */
-  openOwnAnchors: Set<string>;
+  /** For each anchor of an open discussion that this tool started, the ID of that discussion. */
+  openOwnByAnchor: Map<string, string>;
   /** For each anchor of a resolved discussion that this tool started, the ID
    * of the last such discussion in the host's list, which is the newest. */
   resolvedOwnByAnchor: Map<string, string>;
@@ -86,10 +88,15 @@ export class Publisher {
 
     const groups = new Map<string, FindingGroup>();
     let skipped = 0;
+    const covered = new Map<string, Finding>();
     for (const finding of findings) {
       const target = decideTarget(finding, existing);
       if (target.kind === 'skip') {
         skipped += 1;
+        const highest = covered.get(target.discussionId);
+        if (highest === undefined || SEVERITY_RANK[finding.severity] > SEVERITY_RANK[highest.severity]) {
+          covered.set(target.discussionId, finding);
+        }
         continue;
       }
       const key =
@@ -115,6 +122,10 @@ export class Publisher {
           ? this.replyAndReopen(group.findings, group.target.discussionId)
           : this.createDiscussion(group.findings),
       ),
+    );
+
+    await Promise.all(
+      [...covered].map(([discussionId, finding]) => this.replyRaisedSeverity(discussionId, finding, existing)),
     );
 
     await Promise.all(resolved.map((declaration) => this.resolveDiscussion(declaration, existing)));
@@ -171,6 +182,33 @@ export class Publisher {
     }
   }
 
+  /** The discussion covers `finding` and posts nothing for it. When the
+   * finding's severity is higher than the severity that the tool recorded in
+   * the discussion, one reply tells the new severity, so the merge request
+   * shows why the gate can fail (`reply-raised-severity` design). A discussion
+   * from a person, a discussion with no recorded severity, and a same or lower
+   * severity get no reply. The discussion is not reopened or resolved. A failed
+   * reply is a `warn` line: the finding already has a discussion. */
+  private async replyRaisedSeverity(
+    discussionId: string,
+    finding: Finding,
+    existing: ExistingDiscussions | null,
+  ): Promise<void> {
+    const discussion = existing?.byId.get(discussionId);
+    if (discussion === undefined || discussion.resolved || !isFromThisTool(discussion)) return;
+    const previous = recordedSeverity(discussion);
+    if (previous === null || SEVERITY_RANK[finding.severity] <= SEVERITY_RANK[previous]) return;
+
+    try {
+      await this.gateway.reply(discussionId, formatRaisedBody(finding, discussion, previous, this.templates.raised));
+    } catch (error) {
+      this.logger.warn(
+        { discussionId, previous, severity: finding.severity, error: errorMessage(error) },
+        'could not reply that the severity of a finding is higher',
+      );
+    }
+  }
+
   private async loadExistingDiscussions(): Promise<ExistingDiscussions | null> {
     let discussions: HostDiscussion[];
     try {
@@ -183,7 +221,7 @@ export class Publisher {
       return null;
     }
 
-    const openOwnAnchors = new Set<string>();
+    const openOwnByAnchor = new Map<string, string>();
     const resolvedOwnByAnchor = new Map<string, string>();
     let unreviewedNote: ExistingDiscussions['unreviewedNote'] = null;
     for (const discussion of discussions) {
@@ -197,11 +235,11 @@ export class Publisher {
       if (anchor === null) continue;
       // A later discussion in the list replaces an earlier one: the newest wins.
       if (discussion.resolved) resolvedOwnByAnchor.set(anchor, discussion.id);
-      else openOwnAnchors.add(anchor);
+      else openOwnByAnchor.set(anchor, discussion.id);
     }
     return {
       byId: new Map(discussions.map((discussion) => [discussion.id, discussion])),
-      openOwnAnchors,
+      openOwnByAnchor,
       resolvedOwnByAnchor,
       unreviewedNote,
     };
@@ -298,10 +336,11 @@ function decideTarget(finding: Finding, existing: ExistingDiscussions | null): F
   if (finding.relatesTo !== undefined) {
     const related = existing.byId.get(finding.relatesTo);
     if (related === undefined) return { kind: 'new' };
-    return related.resolved ? { kind: 'reply', discussionId: related.id } : { kind: 'skip' };
+    return related.resolved ? { kind: 'reply', discussionId: related.id } : { kind: 'skip', discussionId: related.id };
   }
   if (finding.anchor !== undefined) {
-    if (existing.openOwnAnchors.has(finding.anchor)) return { kind: 'skip' };
+    const openId = existing.openOwnByAnchor.get(finding.anchor);
+    if (openId !== undefined) return { kind: 'skip', discussionId: openId };
     const resolvedId = existing.resolvedOwnByAnchor.get(finding.anchor);
     if (resolvedId !== undefined) return { kind: 'reply', discussionId: resolvedId };
   }
@@ -318,7 +357,7 @@ function decideTarget(finding: Finding, existing: ExistingDiscussions | null): F
  * Decision 4). */
 function formatDiscussionBody(findings: Finding[], findingTemplate: string): string {
   const anchor = findings[0]?.anchor;
-  const marker = anchor === undefined ? MARKER : `<!-- pi-code-review anchor=${anchor} -->`;
+  const marker = anchor === undefined ? MARKER : findingMarker(anchor, highestSeverity(findings));
   const paragraphs = findings.map((finding) =>
     fillTemplate(findingTemplate, {
       severity: finding.severity,
@@ -330,4 +369,42 @@ function formatDiscussionBody(findings: Finding[], findingTemplate: string): str
     }),
   );
   return `${marker}\n${paragraphs.join('\n\n')}`;
+}
+
+/** The marker of a comment about a finding: the anchor, and the severity that
+ * a later run compares with (`reply-raised-severity` design, Decision 1). */
+function findingMarker(anchor: string, severity: Severity): string {
+  return `<!-- pi-code-review anchor=${anchor} severity=${severity} -->`;
+}
+
+/** The highest severity of `findings`, which is not empty. */
+function highestSeverity(findings: Finding[]): Severity {
+  return findings.reduce(
+    (highest, finding) => (SEVERITY_RANK[finding.severity] > SEVERITY_RANK[highest] ? finding.severity : highest),
+    findings[0]!.severity,
+  );
+}
+
+/** The reply that tells the severity is higher. Its marker holds the anchor of
+ * the discussion and the new severity, so the next run does not reply again
+ * for it. The anchor comes from the discussion, not from the finding: a finding
+ * that only has `relatesTo` has no anchor. */
+function formatRaisedBody(
+  finding: Finding,
+  discussion: HostDiscussion,
+  previous: Severity,
+  raisedTemplate: string,
+): string {
+  // The discussion has a recorded severity, so its first note has an anchor.
+  const anchor = discussionAnchor(discussion);
+  const marker = anchor === null ? MARKER : findingMarker(anchor, finding.severity);
+  const text = fillTemplate(raisedTemplate, {
+    previous,
+    severity: finding.severity,
+    confidence: finding.confidence ?? 'unknown',
+    summary: finding.summary,
+    file: finding.file,
+    line: String(finding.line),
+  });
+  return `${marker}\n${text}`;
 }

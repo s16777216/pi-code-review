@@ -11,6 +11,7 @@ import { URL, fileURLToPath } from 'node:url';
 const FILES = [
   'FINDING.md',
   'RESOLVED.md',
+  'RAISED.md',
   'BATCH_PROMPT.md',
   'WHOLE_PROMPT.md',
   // The system prompts (`move-system-prompts-to-templates`).

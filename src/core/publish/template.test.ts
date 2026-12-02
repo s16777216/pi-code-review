@@ -44,7 +44,11 @@ test('the built-in templates give the default comment text', () => {
 test('the built-in templates are the text of the files in src/template', () => {
   const fileText = (name: string) =>
     readFileSync(join(BUILTIN_DIR, name), 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, '');
-  assert.deepEqual(builtinTemplates(), { finding: fileText('FINDING.md'), resolved: fileText('RESOLVED.md') });
+  assert.deepEqual(builtinTemplates(), {
+    finding: fileText('FINDING.md'),
+    resolved: fileText('RESOLVED.md'),
+    raised: fileText('RAISED.md'),
+  });
 });
 
 test('a custom template can read the confidence, and the built-in template has the placeholder', () => {
@@ -85,6 +89,34 @@ test('loadTemplates rejects RESOLVED.md without ${reason}', async () => {
       return true;
     });
   });
+});
+
+test('loadTemplates rejects RAISED.md without ${severity}', async () => {
+  await withDir({ 'RAISED.md': 'Raised ${summary}' }, async (dir) => {
+    await assert.rejects(loadTemplates(dir), (error) => {
+      assert.ok(error instanceof TemplateError);
+      assert.match(error.message, /RAISED\.md/);
+      assert.match(error.message, /\$\{severity\}/);
+      return true;
+    });
+  });
+});
+
+test('loadTemplates does not count an escaped ${severity} in RAISED.md', async () => {
+  await withDir({ 'RAISED.md': '\\${severity}' }, async (dir) => {
+    await assert.rejects(loadTemplates(dir), /RAISED\.md.*\$\{severity\}/);
+  });
+});
+
+test('the built-in raised-severity template gives the default text', () => {
+  assert.equal(
+    fillTemplate(builtinTemplates().raised, {
+      previous: 'medium',
+      severity: 'high',
+      summary: 'The key goes over HTTP',
+    }),
+    '**Severity raised**: medium → high\n  \n**Reason**: The key goes over HTTP',
+  );
 });
 
 test('loadTemplates does not count an escaped main placeholder', async () => {
@@ -130,13 +162,21 @@ test('loadTemplates with no directory gives the built-in templates', async () =>
 
 test('loadTemplates reads both files and removes the line breaks at the end', async () => {
   await withDir({ 'FINDING.md': '- ${summary}\r\n\r\n', 'RESOLVED.md': '已修正:${reason}\n' }, async (dir) => {
-    assert.deepEqual(await loadTemplates(dir), { finding: '- ${summary}', resolved: '已修正:${reason}' });
+    assert.deepEqual(await loadTemplates(dir), {
+      finding: '- ${summary}',
+      resolved: '已修正:${reason}',
+      raised: builtinTemplates().raised,
+    });
   });
 });
 
 test('loadTemplates keeps the built-in template for a missing file', async () => {
   await withDir({ 'FINDING.md': '- ${summary}' }, async (dir) => {
-    assert.deepEqual(await loadTemplates(dir), { finding: '- ${summary}', resolved: builtinTemplates().resolved });
+    assert.deepEqual(await loadTemplates(dir), {
+      finding: '- ${summary}',
+      resolved: builtinTemplates().resolved,
+      raised: builtinTemplates().raised,
+    });
   });
   await withDir({}, async (dir) => {
     assert.deepEqual(await loadTemplates(dir), builtinTemplates());

@@ -12,6 +12,8 @@ review agents. The build copies the files to `dist/template`.
   severity, confidence, and reason.
 - `RESOLVED.md`: the default text of the reply to a discussion
   declared fixed.
+- `RAISED.md`: the default text of the reply that tells a covered
+  finding has a higher severity.
 - `BATCH_PROMPT.md`: the user prompt of a batch run.
 - `WHOLE_PROMPT.md`: the user prompt of a run over the whole change.
 - `system/`: the system prompts of the review agents, one file for each

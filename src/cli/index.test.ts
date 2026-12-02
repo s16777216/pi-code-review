@@ -236,7 +236,11 @@ test('runPublish writes the comment text from the templates it gets', async () =
     config: fixturePublishConfig(),
     gateway: client,
     findingsFile,
-    templates: { finding: '- ${severity}: ${summary}', resolved: 'Resolved: ${reason}' },
+    templates: {
+      finding: '- ${severity}: ${summary}',
+      resolved: 'Resolved: ${reason}',
+      raised: '${previous} -> ${severity}',
+    },
   });
 
   assert.equal(client.discussions[0]!.body, '<!-- pi-code-review -->\n- low: Minor nit.');

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   discussionAnchor,
   isFromThisTool,
+  markerSeverity,
+  recordedSeverity,
   toReviewDiscussion,
   unreviewedNoteOf,
   type HostDiscussion,
@@ -66,4 +68,26 @@ test('toReviewDiscussion strips the marker, and leaves out a discussion with no 
   });
   assert.equal(toReviewDiscussion(discussion({ notes: [] })), null);
   assert.deepEqual(toReviewDiscussion(discussion({ position: null }))?.file, null);
+});
+
+test('markerSeverity reads the severity, and discussionAnchor still reads the anchor of both markers', () => {
+  const withSeverity = `<!-- pi-code-review anchor=${ANCHOR} severity=medium -->\nText`;
+  assert.equal(markerSeverity(withSeverity), 'medium');
+  assert.equal(discussionAnchor(discussion({ notes: [{ id: 1, author: 'bot', body: withSeverity }] })), ANCHOR);
+  assert.equal(markerSeverity(`<!-- pi-code-review anchor=${ANCHOR} -->\nText`), null);
+  assert.equal(markerSeverity(`<!-- pi-code-review anchor=${ANCHOR} severity=constructor -->\nText`), null);
+  assert.equal(markerSeverity(`<!-- pi-code-review anchor=${ANCHOR} severity=urgent -->\nText`), null);
+  assert.equal(markerSeverity('plain text'), null);
+});
+
+test('recordedSeverity gives the severity of the newest note that records one', () => {
+  const note = (id: number, severity?: string) => ({
+    id,
+    author: 'bot',
+    body: `<!-- pi-code-review anchor=${ANCHOR}${severity ? ` severity=${severity}` : ''} -->\nText`,
+  });
+  assert.equal(recordedSeverity(discussion({ notes: [note(1)] })), null);
+  assert.equal(recordedSeverity(discussion({ notes: [note(1, 'medium')] })), 'medium');
+  assert.equal(recordedSeverity(discussion({ notes: [note(1, 'medium'), note(2, 'high'), note(3)] })), 'high');
+  assert.equal(recordedSeverity(discussion({ notes: [] })), null);
 });

@@ -89,7 +89,9 @@ Files whose diff is not reviewed (see [Output](#output)) are not counted in the 
 
 The review agents do not read the discussions. They read the diff and the code only. The judge reads the open discussions of this tool, and the [verify agent](#final-decisions) reads all discussions of a file: comments from people and from earlier runs of this tool, with file, line, resolved state, and notes. The verify agent drops a finding that a person already explained as intended, and it links a finding that covers the same problem as a discussion. Such a finding carries `relatesTo: <discussion id>` in `findings.json`.
 
-Each comment that `publish` posts starts with a hidden `<!-- pi-code-review -->` marker, so later runs can tell this tool's comments from a person's.
+Each comment that `publish` posts starts with a hidden `<!-- pi-code-review -->` marker, so later runs can tell this tool's comments from a person's. The marker of a comment about a finding also holds the anchor and the severity: `<!-- pi-code-review anchor=<anchor> severity=<severity> -->`.
+
+When an open comment of this tool already covers a finding, `publish` posts no new comment for it. If the severity of the finding is higher than the severity that the comment recorded, `publish` replies in the comment with `**Severity raised**: medium → high` (the default `RAISED.md` template), so the merge request shows why the gate can fail. A comment from an older version has no recorded severity, and gets no such reply. The reply does not change pass or fail.
 
 The judge can declare that one of this tool's own open comments is fixed, with a reason, and the verify agent decides whether `review` resolves it. `publish` then replies `**Resolved**: <reason>` (the default `RESOLVED.md` template) and resolves the discussion. A discussion that a person started is never resolved by this tool. Fixed declarations never affect pass or fail.
 
