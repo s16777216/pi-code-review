@@ -41,6 +41,10 @@ Alternative: one body for every clean run, with a count of findings. It was not 
 
 A findings file with only generated files and no finding is a clean run. The old rule created no comment for generated files, because that comment would only list files that are not reviewed. The clean text does not list files, so it is correct.
 
+### Decision 4: A clean run creates the comment only when the discussions were read
+
+`existing` is `null` when the gateway could not list the discussions. Then `publish` does not know whether the comment exists. A clean run in this state creates no comment, so it cannot add a second one. A failure, a warning, and a file too large keep their old rule: they create the comment in this state.
+
 ## Risks / Trade-offs
 
 - Every merge request with a clean review gets one more general comment. The comment is one note and later runs update it, so the cost is one note for each merge request.
