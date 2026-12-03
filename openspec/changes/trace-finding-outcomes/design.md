@@ -29,13 +29,21 @@ Alternative: change `createDiscussion` to return the ID, and record it on the sp
 
 ### Decision 2: One event for each item, on the span of the step
 
-Each step adds its events to its own span: the verification step to its span, the judgment step to its span, the verify agent step to its span. The final findings go on the root span, because the result belongs to the run. The event names are `picr.finding`, `picr.finding.verdict`, `picr.discussion.judgment`, `picr.verify_agent.finding`, and `picr.verify_agent.declaration`. The attribute names reuse the names that exist: `picr.file`, `picr.line`, `picr.end_line`, `picr.discussion_id`. New names are `picr.anchor`, `picr.severity`, `picr.confidence`, `picr.verdict`, `picr.judgment`, `picr.decision`, `picr.relates_to`, and `picr.reason`.
+Each step adds its events to its own span: the verification step to its span, the judgment step to its span, the verify agent step to its span. The final findings go on the root span, because the result belongs to the run. The event names are `picr.finding`, `picr.finding.verdict`, `picr.discussion.judgment`, `picr.verify_agent.finding`, and `picr.verify_agent.declaration`. The attribute names reuse the names that exist: `picr.file`, `picr.line`, `picr.end_line`, `picr.discussion_id`. New names are `picr.anchor`, `picr.summary`, `picr.severity`, `picr.confidence`, `picr.verdict`, `picr.judgment`, `picr.decision`, `picr.relates_to`, and `picr.reason`.
 
 Alternative: write each decision as an `info` log line, which becomes a `picr.log` event. It was not chosen: log events are all on the root span, and their fields are not a stable contract for a server.
 
-### Decision 3: The reason goes through `textAttributes`
+### Decision 3: The reason and the summary go through `textAttributes`
 
-A reason is model text. The event puts it through `textAttributes`, so a long reason is cut at 100,000 characters with the cut mark. The span code of `src/tracing.ts` scrubs the secrets from each string attribute, so the events need no extra redaction.
+A reason and a summary are model text. The event puts it through `textAttributes`, so a long reason is cut at 100,000 characters with the cut mark. The span code of `src/tracing.ts` scrubs the secrets from each string attribute, so the events need no extra redaction.
+
+### Decision 7: The finding events hold the summary
+
+The anchor is computed from the first diff line of the range of a finding. Two or more findings on one range have the same anchor. A real run on one merge request gave five findings on lines 63 to 67 with one anchor. Without more data, the server cannot tell which verdict and which decision of the verify agent belong to which finding. The order of the events does not help: the verification step runs after the deduplication step, and the verify agent groups the findings by file.
+
+So `picr.finding`, `picr.finding.verdict`, and `picr.verify_agent.finding` hold `picr.summary`. The anchor and the summary together join the events of one finding within one run. Across runs, the server uses the anchor and the discussion ID: the model writes a new summary for the same problem in each run.
+
+Alternative: a hash of the anchor and the summary. It was not chosen: a person who reads the trace needs the text, and the hash gives no more than the text.
 
 ### Decision 4: `publish` reads the anchor from the body
 
@@ -49,7 +57,7 @@ Alternative: pass the finding to the gateway. It was not chosen: it changes the 
 
 ### Decision 6: A snapshot of the discussions at the start of the run
 
-At the start of `review()`, the engine calls `context.listDiscussions()` and writes one `picr.discussion.state` event on the root span for each discussion with `fromThisTool` and an anchor. The call is cached for the run, so the judge and the verify agent use the same result and the run makes no extra request when they run. When the result is an error, the engine writes no event and does nothing else: the later steps handle the error as today.
+At the start of `review()`, the engine calls `context.listDiscussions()` and writes one `picr.discussion.state` event on the root span for each discussion with `fromThisTool` and an anchor. The call is cached for the run, and the discussion judgment step makes the same call at the start of every run, so the snapshot makes no extra request. When the result is an error, the engine writes no event and does nothing else: the later steps handle the error as today.
 
 `ReviewDiscussion` strips the marker from each note, so the engine cannot tell the notes of this tool from the notes of a person. `ReviewDiscussionNote` gets a field `fromThisTool`, which `toReviewDiscussion` sets from the marker. The prompts of the judge and the verify agent copy only `author` and `body`, so they do not change.
 
@@ -61,7 +69,7 @@ Alternative: record the text of the notes. It was not chosen: the counts are eno
 
 ## Risks / Trade-offs
 
-- [The snapshot adds a host request when no step needs the discussions] → One request for each run, the same request that `publish` makes.
+- [The snapshot needs the list of discussions] → The discussion judgment step lists them at the start of every run, and the list is cached. The snapshot adds no host request.
 
 - [A trace gets more events] → At most one event for each finding or discussion of each step. A merge request has tens of findings at most. The reasons are one sentence.
 - [The anchor of a discussion is the anchor of its first finding] → A discussion that merges findings on one range has one anchor. The other findings of that range have their own anchors in `picr.finding`, and `publish` records only the first. The server joins by the first anchor and by the file and the range.
@@ -70,5 +78,5 @@ Alternative: record the text of the notes. It was not chosen: the counts are eno
 ## Local SPEC.md updates
 
 - `src/core/review/SPEC.md`: the `telemetry.ts` entry names the new event helpers. Pending for `openspec-sync-specs`.
-- `src/core/publish/SPEC.md`: the `tracedGateway.ts` entry says the spans hold the anchor. Pending for `openspec-sync-specs`.
+- `src/core/publish/SPEC.md`: the `tracedGateway.ts` entry says the spans hold the anchor and the severity, and `discussion.ts` has `markerAnchor`. Pending for `openspec-sync-specs`.
 - `src/core/SPEC.md` (if it lists `types.ts`): no change expected; check it during sync.

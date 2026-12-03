@@ -319,7 +319,7 @@ const knownDiscussion: ReviewDiscussion = {
   resolved: false,
   fromThisTool: true,
   anchor: null,
-  notes: [{ author: 'bot', body: '**[important]** Real bug.' }],
+  notes: [{ author: 'bot', fromThisTool: true, body: '**[important]** Real bug.' }],
 };
 
 test('SYSTEM_PROMPT has no sentence about discussions and no relatesTo', () => {
@@ -429,7 +429,7 @@ function ownDiscussion(overrides: Partial<ReviewDiscussion> = {}): ReviewDiscuss
     resolved: false,
     fromThisTool: true,
     anchor: computeAnchor('a.ts', FIXED_CODE),
-    notes: [{ author: 'bot', body: '**[important]** Off-by-one.' }],
+    notes: [{ author: 'bot', fromThisTool: true, body: '**[important]** Off-by-one.' }],
     ...overrides,
   };
 }

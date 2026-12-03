@@ -1,5 +1,6 @@
 import type { TelemetrySpan } from '@earendil-works/pi-telemetry';
 import type { DiscussionGateway } from '../ports.ts';
+import { markerAnchor, markerSeverity } from './discussion.ts';
 
 /** The counts of what a `publish` run wrote, for its root span. */
 export interface PublishCounts {
@@ -24,7 +25,14 @@ export function traceGateway(
       parent.startSpan(
         {
           name: 'picr.publish.create_discussion',
-          attributes: { 'picr.file': position.file, 'picr.line': position.line, 'picr.end_line': position.endLine },
+          attributes: {
+            'picr.file': position.file,
+            'picr.line': position.line,
+            'picr.end_line': position.endLine,
+            // The anchor joins the discussion to the finding (`trace-finding-outcomes` design, Decision 4).
+            'picr.anchor': markerAnchor(body) ?? undefined,
+            'picr.severity': markerSeverity(body) ?? undefined,
+          },
         },
         async () => {
           await gateway.createDiscussion(position, body);
@@ -32,10 +40,16 @@ export function traceGateway(
         },
       ),
     reply: (discussionId, body) =>
-      parent.startSpan({ name: 'picr.publish.reply', attributes: { 'picr.discussion_id': discussionId } }, async () => {
-        await gateway.reply(discussionId, body);
-        counts.replied += 1;
-      }),
+      parent.startSpan(
+        {
+          name: 'picr.publish.reply',
+          attributes: { 'picr.discussion_id': discussionId, 'picr.anchor': markerAnchor(body) ?? undefined },
+        },
+        async () => {
+          await gateway.reply(discussionId, body);
+          counts.replied += 1;
+        },
+      ),
     setResolved: (discussionId, resolved) =>
       parent.startSpan(
         {

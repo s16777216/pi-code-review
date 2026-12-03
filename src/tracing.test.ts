@@ -22,6 +22,7 @@ import {
   traceEndpoint,
   tracingEnabled,
 } from './tracing.ts';
+import { recordJudgment } from './core/review/telemetry.ts';
 
 function carrierOf(spanContext: { traceId: string; spanId: string; traceFlags: number }) {
   return { traceparent: `00-${spanContext.traceId}-${spanContext.spanId}-0${spanContext.traceFlags & 1}` };
@@ -92,6 +93,29 @@ test('the adapter replaces a secret in attributes, event attributes, and the sta
   assert.deepEqual(span!.attributes.list, ['[REDACTED]']);
   assert.equal(span!.events[0]!.attributes!.msg, 'key [REDACTED]');
   assert.equal(span!.status.message, 'failed with [REDACTED]');
+});
+
+test('the adapter replaces a secret in the reason of an outcome event', async () => {
+  const { context, exporter } = fixture(['tok-123']);
+  await context.startSpan({ name: 'run' }, (span) => {
+    recordJudgment(
+      span,
+      {
+        id: 'd1',
+        file: 'a.ts',
+        line: 1,
+        positionCommit: null,
+        resolved: false,
+        fromThisTool: true,
+        anchor: null,
+        notes: [],
+      },
+      'fixed',
+      'The token tok-123 is gone.',
+    );
+  });
+  const [span] = exporter.getFinishedSpans();
+  assert.equal(span!.events[0]!.attributes!['picr.reason'], 'The token [REDACTED] is gone.');
 });
 
 test('secretScrubber ignores empty secrets', () => {

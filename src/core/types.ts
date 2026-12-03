@@ -39,6 +39,9 @@ export interface UnreviewedFile {
 /** One note in a `ReviewDiscussion`. */
 export interface ReviewDiscussionNote {
   author: string;
+  /** `true` when the note starts with this tool's marker. The prompts never show it: the trace counts
+   * the notes of a person with it (`trace-finding-outcomes` design, Decision 6). */
+  fromThisTool: boolean;
   body: string;
 }
 

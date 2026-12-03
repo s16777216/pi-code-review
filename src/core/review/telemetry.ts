@@ -1,7 +1,7 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { NOOP_TELEMETRY_CONTEXT, type SpanAttributes, type TelemetrySpan } from '@earendil-works/pi-telemetry';
-import type { Finding } from '../types.ts';
+import type { Finding, ReviewDiscussion } from '../types.ts';
 
 // The spans and the content of a review run (`export-review-traces` design,
 // Decisions 3 and 4). This file names no telemetry backend: it uses only the
@@ -127,4 +127,110 @@ export function recordResponses(span: TelemetrySpan, messages: readonly { role: 
       'picr.response.stop_reason': assistant.stopReason,
     });
   }
+}
+
+// The outcome of each finding and discussion (`trace-finding-outcomes` design,
+// Decision 2). The anchor joins the events of one run to the events of a later run.
+
+/** The place of a finding: its anchor, file, line, and end line, and its summary. Findings on one
+ * range share an anchor, so the summary tells them apart within a run. */
+function findingPlace(finding: Finding): SpanAttributes {
+  return {
+    'picr.anchor': finding.anchor,
+    'picr.file': finding.file,
+    'picr.line': finding.line,
+    'picr.end_line': finding.endLine,
+    ...textAttributes('picr.summary', finding.summary),
+  };
+}
+
+/** One `picr.discussion.state` event for each discussion of this tool with an
+ * anchor, open or resolved (Decision 6). The event holds counts, never the text
+ * of a note. */
+export function recordDiscussionStates(span: TelemetrySpan, discussions: readonly ReviewDiscussion[]): void {
+  for (const discussion of discussions) {
+    if (!discussion.fromThisTool || discussion.anchor === null) continue;
+    const last = discussion.notes.at(-1);
+    span.addEvent('picr.discussion.state', {
+      'picr.discussion_id': discussion.id,
+      'picr.anchor': discussion.anchor,
+      'picr.file': discussion.file ?? undefined,
+      'picr.line': discussion.line ?? undefined,
+      'picr.resolved': discussion.resolved,
+      'picr.person_notes': discussion.notes.filter((note) => !note.fromThisTool).length,
+      'picr.last_note_from_this_tool': last?.fromThisTool ?? false,
+    });
+  }
+}
+
+/** One `picr.finding` event for each finding of the result. */
+export function recordFindings(span: TelemetrySpan, findings: readonly Finding[]): void {
+  for (const finding of findings) {
+    span.addEvent('picr.finding', {
+      ...findingPlace(finding),
+      'picr.severity': finding.severity,
+      'picr.confidence': finding.confidence,
+      'picr.relates_to': finding.relatesTo,
+    });
+  }
+}
+
+/** The `picr.finding.verdict` event of one verdict of the verification step. */
+export function recordVerdict(span: TelemetrySpan, finding: Finding, verdict: string, reason: string): void {
+  span.addEvent('picr.finding.verdict', {
+    ...findingPlace(finding),
+    'picr.verdict': verdict,
+    ...textAttributes('picr.reason', reason),
+  });
+}
+
+/** The `picr.discussion.judgment` event of one judgment of the judge. */
+export function recordJudgment(
+  span: TelemetrySpan,
+  discussion: ReviewDiscussion,
+  judgment: string,
+  reason: string,
+): void {
+  span.addEvent('picr.discussion.judgment', {
+    'picr.discussion_id': discussion.id,
+    'picr.anchor': discussion.anchor ?? undefined,
+    'picr.file': discussion.file ?? undefined,
+    'picr.line': discussion.line ?? undefined,
+    'picr.judgment': judgment,
+    ...textAttributes('picr.reason', reason),
+  });
+}
+
+/** The `picr.verify_agent.finding` event of one decision of the verify agent on
+ * a finding. `relatesTo` is the ID of the discussion of a kept finding. */
+export function recordFindingDecision(
+  span: TelemetrySpan,
+  finding: Finding,
+  decision: string,
+  relatesTo: string | undefined,
+  reason: string,
+): void {
+  span.addEvent('picr.verify_agent.finding', {
+    ...findingPlace(finding),
+    'picr.decision': decision,
+    'picr.relates_to': relatesTo,
+    ...textAttributes('picr.reason', reason),
+  });
+}
+
+/** The `picr.verify_agent.declaration` event of one decision of the verify
+ * agent on a declaration. */
+export function recordDeclarationDecision(
+  span: TelemetrySpan,
+  discussionId: string,
+  anchor: string | null | undefined,
+  decision: string,
+  reason: string,
+): void {
+  span.addEvent('picr.verify_agent.declaration', {
+    'picr.discussion_id': discussionId,
+    'picr.anchor': anchor ?? undefined,
+    'picr.decision': decision,
+    ...textAttributes('picr.reason', reason),
+  });
 }

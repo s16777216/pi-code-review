@@ -35,7 +35,7 @@ function discussion(id: string, file: string | null, extra: Partial<ReviewDiscus
     resolved: false,
     fromThisTool: true,
     anchor: 'a1',
-    notes: [{ author: 'picr', body: `Note of ${id}.` }],
+    notes: [{ author: 'picr', fromThisTool: true, body: `Note of ${id}.` }],
     ...extra,
   };
 }
@@ -91,8 +91,8 @@ function group(): VerifyGroup {
   const discussions = [
     discussion('d1', 'a.ts', {
       notes: [
-        { author: 'picr', body: '**[high]** Off-by-one.' },
-        { author: 'sam', body: 'This is intended.' },
+        { author: 'picr', fromThisTool: true, body: '**[high]** Off-by-one.' },
+        { author: 'sam', fromThisTool: false, body: 'This is intended.' },
       ],
     }),
     discussion('d2', 'a.ts', { resolved: true, fromThisTool: false }),

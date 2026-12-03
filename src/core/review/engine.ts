@@ -47,8 +47,14 @@ import {
 import {
   dropRecorder,
   NOOP_SPAN,
+  recordDeclarationDecision,
+  recordDiscussionStates,
+  recordFindingDecision,
+  recordFindings,
+  recordJudgment,
   recordModelRequest,
   recordResponses,
+  recordVerdict,
   textAttributes,
   traceTools,
 } from './telemetry.ts';
@@ -185,6 +191,14 @@ export class AgentReviewEngine implements ReviewEngine {
       listDiscussions: () => (discussions ??= hostContext.listDiscussions()),
     };
     const logger = this.options.logger ?? silentLogger();
+    // The state of the discussions at the start of the run (`trace-finding-outcomes` design,
+    // Decision 6). The later steps read the same cached result. A list error adds no event.
+    const states = context.listDiscussions().then(
+      (list) => {
+        if (Array.isArray(list)) recordDiscussionStates(this.telemetry, list);
+      },
+      () => {},
+    );
     // A missing built-in prompt template fails the review here, before any model call
     // (`move-review-prompt-to-templates`, Decision 4).
     promptTemplates();
@@ -242,6 +256,8 @@ export class AgentReviewEngine implements ReviewEngine {
         (remaining, declarations) => this.decideFinal(remaining, declarations, context, changes, logger, limit),
         dropRecorder(this.telemetry),
       );
+      await states;
+      recordFindings(this.telemetry, checked.findings);
       return { ...checked, unreviewedFiles, warnings };
     } catch (error) {
       reviewFailed = true;
@@ -435,6 +451,7 @@ export class AgentReviewEngine implements ReviewEngine {
             },
             'verification step verdict',
           );
+          recordVerdict(span, item.original, item.verdict.verdict, item.verdict.reason);
           if (item.verdict.verdict === 'rejected') {
             rejected.push(item);
             continue;
@@ -632,6 +649,7 @@ export class AgentReviewEngine implements ReviewEngine {
         for (const item of items) {
           const discussion = group.discussions[item.number - 1]!;
           counts[item.judgment] += 1;
+          recordJudgment(span, discussion, item.judgment, item.reason);
           logger.debug(
             { file: group.file, line: discussion.line, judgment: item.judgment, reason: item.reason },
             'discussion judgment',
@@ -742,6 +760,8 @@ export class AgentReviewEngine implements ReviewEngine {
             { file: group.file, line: finding.line, decision: item.decision, reason: item.reason },
             'verify agent decision on a finding',
           );
+          const relatesTo = item.relatesTo === null ? undefined : group.discussions[item.relatesTo - 1]?.id;
+          recordFindingDecision(span, finding, item.decision, relatesTo, item.reason);
         }
         for (const item of decisions.declarations) {
           const declared = group.declarations[item.number - 1]!;
@@ -750,6 +770,7 @@ export class AgentReviewEngine implements ReviewEngine {
             { file: group.file, line: discussion?.line ?? null, decision: item.decision, reason: item.reason },
             'verify agent decision on a declaration',
           );
+          recordDeclarationDecision(span, declared.discussionId, discussion?.anchor, item.decision, item.reason);
         }
       });
       logger.info(

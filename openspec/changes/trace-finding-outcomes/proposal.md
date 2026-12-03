@@ -22,7 +22,7 @@ The trace of a `review` run holds the number of findings and of resolved discuss
 ## Impact
 
 - Code: `src/core/review/engine.ts`, `src/core/review/telemetry.ts`, `src/core/publish/tracedGateway.ts`, `src/core/publish/discussion.ts`, `src/core/types.ts`, and their tests.
-- The `review` run lists the discussions at the start, also when no later step needs them. This adds at most one host request to a run. The later steps use the same result.
+- The `review` run records the discussions that it already lists at the start for the discussion judgment step. It makes no extra host request.
 - No change to the findings file, the comments, the exit code, or the prompts.
 - The trace of a run gets more events: at most one for each finding and for each discussion of each step.
 - picr-telemetry drops the traces of `publish` today. A separate change in picr-telemetry keeps the spans that it needs and joins the outcomes by the anchor. This change does not need it: the events of the `review` trace are useful alone.

@@ -38,7 +38,7 @@ function discussion(id: string, file: string, text: string, extra: Partial<Revie
     resolved: false,
     fromThisTool: true,
     anchor: computeAnchor(file, text),
-    notes: [{ author: 'picr', body: `Note of ${id}.` }],
+    notes: [{ author: 'picr', fromThisTool: true, body: `Note of ${id}.` }],
     ...extra,
   };
 }
@@ -324,7 +324,9 @@ test('a judge run whose first request is larger than half of the context window 
   const faux = fauxProvider();
   perFocus(faux, {}, undefined, undefined, []);
   const { logger, warnings } = recordingLogger();
-  const big = discussion('d1', 'a.ts', 'x', { notes: [{ author: 'picr', body: 'word '.repeat(20_000) }] });
+  const big = discussion('d1', 'a.ts', 'x', {
+    notes: [{ author: 'picr', fromThisTool: true, body: 'word '.repeat(20_000) }],
+  });
   const model = { ...faux.getModel(), contextWindow: 30_000 };
 
   const result = await engineFor(faux, { logger, model }).review(contextFor(['a.ts'], [big]));
