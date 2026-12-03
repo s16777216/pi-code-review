@@ -489,9 +489,13 @@ function unreviewedNoteDiscussion(id: string, noteId: number, body: string): Hos
   return { id, position: null, resolved: false, notes: [{ id: noteId, author: 'bot', body }] };
 }
 
+const oneFinding: Finding = { file: 'a.ts', line: 3, severity: 'low', summary: 'Bug A.' };
+const PASSED_BODY = `${UNREVIEWED_MARKER}\n**Review passed:** No finding in the latest review. Every changed file was reviewed.`;
+
+// A review with one finding: only the files left out decide the status comment.
 async function publishUnreviewed(writer: FakeGateway, files: { path: string; reason: 'too_large' | 'generated' }[]) {
   const { logger, warnings } = recordingLogger();
-  await new Publisher(writer, { logger }).publish([], [], files);
+  await new Publisher(writer, { logger }).publish([oneFinding], [], files);
   return warnings;
 }
 
@@ -661,9 +665,10 @@ async function publishStatus(
   writer: FakeGateway,
   status: Parameters<Publisher['publish']>[3],
   files: { path: string; reason: 'too_large' | 'generated' }[] = [],
+  found: Finding[] = [],
 ) {
   const { logger, warnings } = recordingLogger();
-  await new Publisher(writer, { logger }).publish([], [], files, status);
+  await new Publisher(writer, { logger }).publish(found, [], files, status);
   return warnings;
 }
 
@@ -717,13 +722,13 @@ test('publish updates the comment of an older run with a failure and creates no 
   assert.match(writer.updatedNotes[0]!.body, /A model call failed after 3 tries/);
 });
 
-test('publish updates the failure comment to a clean status when the next review is clean', async () => {
+test('publish updates the failure comment to a clean status when the next review is clean and has a finding', async () => {
   const first = new FakeGateway();
   await publishStatus(first, { failed: { category: 'model_failed' }, warnings: [] });
   const writer = new FakeGateway();
   writer.existing = [unreviewedNoteDiscussion('n1', 70, first.createdNotes[0]!)];
 
-  await publishStatus(writer, { warnings: [] });
+  await publishStatus(writer, { warnings: [] }, [], [oneFinding]);
 
   assert.deepEqual(writer.updatedNotes, [
     { noteId: 70, body: `${UNREVIEWED_MARKER}\nEvery changed file was reviewed in the latest review.` },
@@ -742,13 +747,78 @@ test('publish leaves the status comment alone when its body is already the one i
   assert.deepEqual(writer.updatedNotes, []);
 });
 
-test('publish posts no status comment for a clean review with no comment yet', async () => {
+test('publish creates the passed comment for a clean review with no finding and no comment yet', async () => {
   const writer = new FakeGateway();
+
+  await publishStatus(writer, { warnings: [] });
+
+  assert.deepEqual(writer.createdNotes, [PASSED_BODY]);
+  assert.deepEqual(writer.updatedNotes, []);
+  assert.equal(writer.calls.length, 0);
+});
+
+test('publish creates the passed comment when only generated files are left out', async () => {
+  const writer = new FakeGateway();
+
+  await publishStatus(writer, { warnings: [] }, [{ path: 'yarn.lock', reason: 'generated' }]);
+
+  assert.deepEqual(writer.createdNotes, [PASSED_BODY]);
+});
+
+test('publish leaves the passed comment alone on a second clean review', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [unreviewedNoteDiscussion('n1', 70, PASSED_BODY)];
 
   await publishStatus(writer, { warnings: [] });
 
   assert.deepEqual(writer.createdNotes, []);
   assert.deepEqual(writer.updatedNotes, []);
+});
+
+test('publish updates the failure comment to the passed text when the next review has no finding', async () => {
+  const first = new FakeGateway();
+  await publishStatus(first, { failed: { category: 'model_failed' }, warnings: [] });
+  const writer = new FakeGateway();
+  writer.existing = [unreviewedNoteDiscussion('n1', 70, first.createdNotes[0]!)];
+
+  await publishStatus(writer, { warnings: [] });
+
+  assert.deepEqual(writer.createdNotes, []);
+  assert.deepEqual(writer.updatedNotes, [{ noteId: 70, body: PASSED_BODY }]);
+});
+
+test('publish updates the passed comment to the closing sentence when a finding comes back', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [unreviewedNoteDiscussion('n1', 70, PASSED_BODY)];
+
+  await publishStatus(writer, { warnings: [] }, [], [oneFinding]);
+
+  assert.deepEqual(writer.createdNotes, []);
+  assert.deepEqual(writer.updatedNotes, [
+    {
+      noteId: 70,
+      body: `${UNREVIEWED_MARKER}
+Every changed file was reviewed in the latest review.`,
+    },
+  ]);
+});
+
+test('publish posts no status comment for a clean review with a finding and no comment yet', async () => {
+  const writer = new FakeGateway();
+
+  await publishStatus(writer, { warnings: [] }, [{ path: 'yarn.lock', reason: 'generated' }], [oneFinding]);
+
+  assert.deepEqual(writer.createdNotes, []);
+  assert.deepEqual(writer.updatedNotes, []);
+});
+
+test('publish does not create the passed comment when the discussions could not be read', async () => {
+  const writer = new FakeGateway();
+  writer.existing = new Error('500 list failed');
+
+  await publishStatus(writer, { warnings: [] });
+
+  assert.deepEqual(writer.createdNotes, []);
 });
 
 test('publish writes a warning and the files too large in one comment', async () => {

@@ -14,7 +14,7 @@ templates.
   an open discussion when a covered finding has a higher severity than the
   discussion recorded.
 - `status.ts`: the fixed texts and the body of the review status comment
-  (a failure, warnings, and files too large to review).
+  (a failure, warnings, files too large to review, and a clean review with no finding).
 - `template.ts`: loads and checks the comment templates (`FINDING.md`,
   `RESOLVED.md`, `RAISED.md`). It fills and reads them with the shared module
   `src/core/template.ts`.

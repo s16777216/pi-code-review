@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FailureCategory } from '../types.ts';
 import { UNREVIEWED_MARKER } from './marker.ts';
-import { failureText, formatStatusBody, hasStatusToReport, warningTexts } from './status.ts';
+import { failureText, formatStatusBody, hasStatusToReport, isCleanRun, warningTexts } from './status.ts';
 
 // The texts of the review status comment are fixed (`harden-run-failures`).
 
@@ -56,35 +56,39 @@ test('there is one text for each warning code, in a fixed order', () => {
   assert.match(texts[1]!, /too large for the check/);
 });
 
-test('the body for a clean review equals the body of older versions', () => {
+test('the body for a clean review with a finding equals the body of older versions', () => {
   assert.equal(
-    formatStatusBody({ warnings: [] }, []),
+    formatStatusBody({ warnings: [] }, [], 1),
     `${UNREVIEWED_MARKER}\nEvery changed file was reviewed in the latest review.`,
   );
 });
 
 test('the body for a file too large equals the body of older versions', () => {
   assert.equal(
-    formatStatusBody({ warnings: [] }, [{ path: 'big.js', reason: 'too_large' }]),
+    formatStatusBody({ warnings: [] }, [{ path: 'big.js', reason: 'too_large' }], 0),
     `${UNREVIEWED_MARKER}\n**Not reviewed:** GitLab did not return the diff of this file, because it is too large. Review the change by hand.\n\n- \`big.js\``,
   );
   assert.match(
-    formatStatusBody({ warnings: [] }, [
-      { path: 'a.js', reason: 'too_large' },
-      { path: 'b.js', reason: 'too_large' },
-    ]),
+    formatStatusBody(
+      { warnings: [] },
+      [
+        { path: 'a.js', reason: 'too_large' },
+        { path: 'b.js', reason: 'too_large' },
+      ],
+      0,
+    ),
     /diff of these files, because/,
   );
 });
 
 test('the body of a failed review has the failure text and not the sentence that every file was reviewed', () => {
-  const body = formatStatusBody({ failed: { category: 'output_cut' }, warnings: [] }, []);
+  const body = formatStatusBody({ failed: { category: 'output_cut' }, warnings: [] }, [], 0);
   assert.equal(body, `${UNREVIEWED_MARKER}\n${failureText('output_cut')}`);
   assert.doesNotMatch(body, /Every changed file was reviewed/);
 });
 
 test('the body with a warning has the warning text and then the sentence that every file was reviewed', () => {
-  const body = formatStatusBody({ warnings: [{ code: 'deduplication_failed' }] }, []);
+  const body = formatStatusBody({ warnings: [{ code: 'deduplication_failed' }] }, [], 0);
   assert.equal(
     body,
     `${UNREVIEWED_MARKER}\n${warningTexts([{ code: 'deduplication_failed' }])[0]}\n\nEvery changed file was reviewed in the latest review.`,
@@ -95,6 +99,7 @@ test('the body puts the failure, the warnings, and the files too large in this o
   const body = formatStatusBody(
     { failed: { category: 'model_failed' }, warnings: [{ code: 'deduplication_failed' }] },
     [{ path: 'big.js', reason: 'too_large' }],
+    0,
   );
   const failure = body.indexOf('Review failed');
   const warning = body.indexOf('Warning');
@@ -104,8 +109,8 @@ test('the body puts the failure, the warnings, and the files too large in this o
 
 test('the body ignores a generated file', () => {
   assert.equal(
-    formatStatusBody({ warnings: [] }, [{ path: 'yarn.lock', reason: 'generated' }]),
-    formatStatusBody({ warnings: [] }, []),
+    formatStatusBody({ warnings: [] }, [{ path: 'yarn.lock', reason: 'generated' }], 0),
+    formatStatusBody({ warnings: [] }, [], 0),
   );
 });
 
@@ -115,4 +120,28 @@ test('hasStatusToReport is true for a failure, a warning, or a file too large on
   assert.equal(hasStatusToReport({ failed: { category: 'other' }, warnings: [] }, []), true);
   assert.equal(hasStatusToReport({ warnings: [{ code: 'deduplication_failed' }] }, []), true);
   assert.equal(hasStatusToReport({ warnings: [] }, [{ path: 'big.js', reason: 'too_large' }]), true);
+});
+
+test('the body for a clean review with no finding is the passed text, without the closing sentence', () => {
+  const body = formatStatusBody({ warnings: [] }, [], 0);
+  assert.equal(
+    body,
+    `${UNREVIEWED_MARKER}\n**Review passed:** No finding in the latest review. Every changed file was reviewed.`,
+  );
+  assert.doesNotMatch(body, /Every changed file was reviewed in the latest review/);
+});
+
+test('a warning with no finding keeps the closing sentence and not the passed text', () => {
+  const body = formatStatusBody({ warnings: [{ code: 'deduplication_failed' }] }, [], 0);
+  assert.match(body, /Every changed file was reviewed in the latest review\.$/);
+  assert.doesNotMatch(body, /Review passed/);
+});
+
+test('isCleanRun is true only with no finding, no failure, no warning, and no file too large', () => {
+  assert.equal(isCleanRun({ warnings: [] }, [], 0), true);
+  assert.equal(isCleanRun({ warnings: [] }, [{ path: 'yarn.lock', reason: 'generated' }], 0), true);
+  assert.equal(isCleanRun({ warnings: [] }, [], 1), false);
+  assert.equal(isCleanRun({ failed: { category: 'other' }, warnings: [] }, [], 0), false);
+  assert.equal(isCleanRun({ warnings: [{ code: 'deduplication_failed' }] }, [], 0), false);
+  assert.equal(isCleanRun({ warnings: [] }, [{ path: 'big.js', reason: 'too_large' }], 0), false);
 });

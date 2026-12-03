@@ -12,7 +12,7 @@ import {
   type UnreviewedNote,
 } from './discussion.ts';
 import { MARKER } from './marker.ts';
-import { formatStatusBody, hasStatusToReport, tooLargePaths, type ReviewStatus } from './status.ts';
+import { formatStatusBody, hasStatusToReport, isCleanRun, tooLargePaths, type ReviewStatus } from './status.ts';
 import { builtinTemplates, fillTemplate, type CommentTemplates } from './template.ts';
 
 export interface PublisherOptions {
@@ -129,7 +129,13 @@ export class Publisher {
     );
 
     await Promise.all(resolved.map((declaration) => this.resolveDiscussion(declaration, existing)));
-    await this.publishStatusNote(status, unreviewedFiles, existing === null ? null : existing.unreviewedNote);
+    await this.publishStatusNote(
+      status,
+      unreviewedFiles,
+      findings.length,
+      existing === null ? null : existing.unreviewedNote,
+      existing !== null,
+    );
   }
 
   /** The engine already checked the code. Here, only the facts that can change
@@ -295,6 +301,10 @@ export class Publisher {
    * | no                  | none             | nothing      |
    * | no                  | exists           | update it to say every file was reviewed |
    *
+   * A run with no finding and nothing to report counts as something to report:
+   * the comment says that the review passed. It is created only when the
+   * discussions could be read, so that an unread comment gets no twin.
+   *
    * Generated files are not listed. `note` is the existing comment, or `null`
    * when there is none or the discussions could not be read; then the comment
    * is created when files are too large. A failure is logged at `warn`, and
@@ -302,11 +312,14 @@ export class Publisher {
   private async publishStatusNote(
     status: ReviewStatus,
     unreviewedFiles: UnreviewedFile[],
+    findingCount: number,
     note: UnreviewedNote | null,
+    discussionsRead: boolean,
   ): Promise<void> {
-    if (!hasStatusToReport(status, unreviewedFiles) && note === null) return;
+    const clean = discussionsRead && isCleanRun(status, unreviewedFiles, findingCount);
+    if (!hasStatusToReport(status, unreviewedFiles) && !clean && note === null) return;
 
-    const body = formatStatusBody(status, unreviewedFiles);
+    const body = formatStatusBody(status, unreviewedFiles, findingCount);
     if (note !== null && note.body === body) return;
 
     try {

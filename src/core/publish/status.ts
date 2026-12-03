@@ -31,6 +31,8 @@ const WARNING_LEADS: Record<WarningCode, string> = {
 
 const REVIEWED_SENTENCE = 'Every changed file was reviewed in the latest review.';
 
+const PASSED_TEXT = '**Review passed:** No finding in the latest review. Every changed file was reviewed.';
+
 export function failureText(category: FailureCategory): string {
   return `**Review failed:** ${FAILURE_SENTENCES[category]} No finding was posted.`;
 }
@@ -66,13 +68,23 @@ export function hasStatusToReport(status: ReviewStatus, unreviewedFiles: Unrevie
   return status.failed !== undefined || status.warnings.length > 0 || tooLargePaths(unreviewedFiles).length > 0;
 }
 
+/** True when the review ran, found nothing, and has nothing to report: no failure, no warning, no file too large, and no finding. */
+export function isCleanRun(status: ReviewStatus, unreviewedFiles: UnreviewedFile[], findingCount: number): boolean {
+  return findingCount === 0 && !hasStatusToReport(status, unreviewedFiles);
+}
+
 /** The body of the review status comment: the marker line, then the failure
  * text, the warning texts, and the list of files too large, each as its own
  * paragraph. The body ends with the sentence that every changed file was
- * reviewed when the review did not fail and no file is too large. A body for
- * a file too large, or for a clean review, equals the body of the comment
- * that older versions posted. */
-export function formatStatusBody(status: ReviewStatus, unreviewedFiles: UnreviewedFile[]): string {
+ * reviewed when the review did not fail and no file is too large. A clean run
+ * with no finding has the passed text instead of that sentence. A body for a
+ * file too large, or for a clean review with a finding, equals the body of the
+ * comment that older versions posted. */
+export function formatStatusBody(
+  status: ReviewStatus,
+  unreviewedFiles: UnreviewedFile[],
+  findingCount: number,
+): string {
   const parts: string[] = [];
   if (status.failed !== undefined) parts.push(failureText(status.failed.category));
   parts.push(...warningTexts(status.warnings));
@@ -84,7 +96,8 @@ export function formatStatusBody(status: ReviewStatus, unreviewedFiles: Unreview
       `**Not reviewed:** GitLab did not return the diff of ${what}, because it is too large. Review the change by hand.\n\n${pathList(tooLarge)}`,
     );
   }
-  if (status.failed === undefined && tooLarge.length === 0) parts.push(REVIEWED_SENTENCE);
+  if (isCleanRun(status, unreviewedFiles, findingCount)) parts.push(PASSED_TEXT);
+  else if (status.failed === undefined && tooLarge.length === 0) parts.push(REVIEWED_SENTENCE);
 
   return `${UNREVIEWED_MARKER}\n${parts.join('\n\n')}`;
 }
