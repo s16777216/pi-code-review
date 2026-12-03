@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.2](https://github.com/s16777216/pi-code-review/compare/v0.4.0...v0.4.2) (2026-12-03)
+
+### Features
+
+* post a passed status comment when a review has no finding ([30c5401](https://github.com/s16777216/pi-code-review/commit/30c54018423479821823f7918bbb8ac7cf400ecc))
+
 ## [0.4.0](https://github.com/s16777216/pi-code-review/compare/v0.3.1...v0.4.0) (2026-12-02)
 
 ### Features
