@@ -15,4 +15,4 @@
 ## 3. Check
 
 - [x] 3.1 Run `npm run build`, `npm test`, `npm run lint`, and `npm run format:check`.
-- [ ] 3.2 Run `openspec-sync-specs` for `review-output` and `src/core/publish/SPEC.md`. Ask the user to approve each `SPEC.md` change first.
+- [x] 3.2 Run `openspec-sync-specs` for `review-output` and `src/core/publish/SPEC.md`. Ask the user to approve each `SPEC.md` change first.

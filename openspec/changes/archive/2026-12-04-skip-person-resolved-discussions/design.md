@@ -62,5 +62,5 @@ The publisher writes one `debug` log line for each finding that it skips because
 
 ## Local SPEC.md updates
 
-- `src/core/publish/SPEC.md` (`review-output`): the `publisher.ts` entry says that it reopens only discussions that this tool resolved. Pending.
-- `src/providers/gitlab/SPEC.md` (`review-output`): no change expected; the adapter still reads discussions. Check at sync.
+- `src/core/publish/SPEC.md` (`review-output`): the `publisher.ts` entry says that it reopens only the discussions that this tool resolved. Done (synced, approved by the user).
+- `src/providers/gitlab/SPEC.md` (`review-output`): no change expected; the adapter still reads discussions. Checked at sync: unchanged.
