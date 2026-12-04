@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.3](https://github.com/s16777216/pi-code-review/compare/v0.4.2...v0.4.3) (2026-12-04)
+
+### Features
+
+* do not reopen discussions that a person resolved ([0d56fb8](https://github.com/s16777216/pi-code-review/commit/0d56fb88935c947cdecf00c8431c74c07ee5ddcb))
+* trace the outcome of each finding and discussion ([00d560f](https://github.com/s16777216/pi-code-review/commit/00d560f17ea46975142f105980c09d91ba7d10ca))
+
 ## [0.4.2](https://github.com/s16777216/pi-code-review/compare/v0.4.0...v0.4.2) (2026-12-03)
 
 ### Features
