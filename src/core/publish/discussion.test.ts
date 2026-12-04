@@ -64,7 +64,7 @@ test('toReviewDiscussion strips the marker, and leaves out a discussion with no 
     resolved: true,
     fromThisTool: true,
     anchor: ANCHOR,
-    notes: [{ author: 'bot', body: '**[important]** Bug.' }],
+    notes: [{ author: 'bot', fromThisTool: true, body: '**[important]** Bug.' }],
   });
   assert.equal(toReviewDiscussion(discussion({ notes: [] })), null);
   assert.deepEqual(toReviewDiscussion(discussion({ position: null }))?.file, null);

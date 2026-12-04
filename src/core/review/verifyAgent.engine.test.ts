@@ -51,7 +51,7 @@ function discussion(id: string, file: string, text: string, extra: Partial<Revie
     resolved: false,
     fromThisTool: true,
     anchor: computeAnchor(file, text),
-    notes: [{ author: 'picr', body: `Note of ${id}.` }],
+    notes: [{ author: 'picr', fromThisTool: true, body: `Note of ${id}.` }],
     ...extra,
   };
 }
@@ -391,7 +391,9 @@ test('a first request that is too large starts no run, keeps the findings, and w
     decideBy(runs, () => submitDecisions([drop(1)])),
   );
   const { logger, warnings } = recordingLogger();
-  const long = discussion('d1', 'a.ts', 'x', { notes: [{ author: 'sam', body: 'long '.repeat(6000) }] });
+  const long = discussion('d1', 'a.ts', 'x', {
+    notes: [{ author: 'sam', fromThisTool: false, body: 'long '.repeat(6000) }],
+  });
 
   const result = await engineFor(faux, { logger, model: { ...faux.getModel(), contextWindow: 7000 } }).review(
     contextFor(['a.ts'], [long]),

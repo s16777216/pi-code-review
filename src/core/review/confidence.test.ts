@@ -258,7 +258,7 @@ test('confidence, corroboration and verdict stay on a finding through the verify
     fromThisTool: true,
     anchor: null,
     positionCommit: null,
-    notes: [{ author: 'picr', body: 'An old problem.' }],
+    notes: [{ author: 'picr', fromThisTool: true, body: 'An old problem.' }],
   };
   perFocus(faux, { [LOGIC]: [submitReview([finding(1)])], [SECURITY]: [submitReview([finding(1)])] }, [group12()]);
   const base = context();

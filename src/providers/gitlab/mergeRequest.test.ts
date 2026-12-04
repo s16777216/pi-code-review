@@ -298,8 +298,8 @@ test("listDiscussions maps GitLab discussions, drops system notes, and marks thi
       fromThisTool: true,
       anchor: null,
       notes: [
-        { author: 'bot', body: '**[important]** Bug.' },
-        { author: 'alice', body: 'Fixed, thanks.' },
+        { author: 'bot', fromThisTool: true, body: '**[important]** Bug.' },
+        { author: 'alice', fromThisTool: false, body: 'Fixed, thanks.' },
       ],
     },
     {
@@ -310,7 +310,7 @@ test("listDiscussions maps GitLab discussions, drops system notes, and marks thi
       resolved: false,
       fromThisTool: false,
       anchor: null,
-      notes: [{ author: 'bob', body: 'This is intentional.' }],
+      notes: [{ author: 'bob', fromThisTool: false, body: 'This is intentional.' }],
     },
   ]);
 });

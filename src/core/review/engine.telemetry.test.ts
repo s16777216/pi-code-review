@@ -36,7 +36,7 @@ function discussion(id: string, text: string): ReviewDiscussion {
     resolved: false,
     fromThisTool: true,
     anchor: computeAnchor('a.ts', text),
-    notes: [{ author: 'picr', body: `Note of ${id}.` }],
+    notes: [{ author: 'picr', fromThisTool: true, body: `Note of ${id}.` }],
   };
 }
 

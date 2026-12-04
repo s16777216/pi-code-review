@@ -32,7 +32,7 @@ function discussion(extra: Partial<ReviewDiscussion> = {}): ReviewDiscussion {
     resolved: false,
     fromThisTool: true,
     anchor: computeAnchor('a.ts', 'gone'),
-    notes: [{ author: 'picr', body: 'Note of d1.' }],
+    notes: [{ author: 'picr', fromThisTool: true, body: 'Note of d1.' }],
     ...extra,
   };
 }
@@ -132,7 +132,7 @@ test('a failed judge run writes its warn line and adds no warning', async () => 
 test('a judge request that is too large writes its warn line and adds no warning', async () => {
   const faux = fauxProvider();
   perFocus(faux, {}, undefined, undefined, []);
-  const big = discussion({ notes: [{ author: 'picr', body: 'word '.repeat(20_000) }] });
+  const big = discussion({ notes: [{ author: 'picr', fromThisTool: true, body: 'word '.repeat(20_000) }] });
 
   const { result, warns } = await runStep(faux, contextFor([big]), { contextWindow: 30_000 });
 
@@ -181,7 +181,7 @@ test('a failed verify agent run writes its warn line and adds no warning', async
 test('a verify agent request that is too large writes its warn line and adds no warning', async () => {
   const faux = fauxProvider();
   perFocus(faux, { [LOGIC]: [submitReview([finding('A is wrong.')])] });
-  const long = discussion({ notes: [{ author: 'sam', body: 'long '.repeat(6000) }] });
+  const long = discussion({ notes: [{ author: 'sam', fromThisTool: false, body: 'long '.repeat(6000) }] });
 
   const { result, warns } = await runStep(faux, contextFor([long]), { contextWindow: 7000 });
 

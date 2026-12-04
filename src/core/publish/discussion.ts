@@ -33,10 +33,15 @@ export function isFromThisTool(discussion: HostDiscussion): boolean {
   return first !== undefined && hasMarker(first.body);
 }
 
+/** The anchor in the finding marker at the start of `body`, or `null`. */
+export function markerAnchor(body: string): string | null {
+  return FINDING_MARKER.exec(body)?.[1] ?? null;
+}
+
 /** The anchor in the marker of the discussion's first note, or `null`. */
 export function discussionAnchor(discussion: HostDiscussion): string | null {
   const first = discussion.notes[0];
-  return first ? (FINDING_MARKER.exec(first.body)?.[1] ?? null) : null;
+  return first ? markerAnchor(first.body) : null;
 }
 
 /** The severity in the marker of `body`, or `null` when the marker has none
@@ -83,6 +88,10 @@ export function toReviewDiscussion(discussion: HostDiscussion): ReviewDiscussion
     resolved: discussion.resolved,
     fromThisTool: isFromThisTool(discussion),
     anchor: discussionAnchor(discussion),
-    notes: discussion.notes.map((note) => ({ author: note.author, body: stripMarker(note.body) })),
+    notes: discussion.notes.map((note) => ({
+      author: note.author,
+      fromThisTool: hasMarker(note.body),
+      body: stripMarker(note.body),
+    })),
   };
 }

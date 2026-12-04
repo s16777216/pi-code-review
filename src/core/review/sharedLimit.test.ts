@@ -43,7 +43,7 @@ function discussion(id: string, file: string): ReviewDiscussion {
     resolved: false,
     fromThisTool: true,
     anchor: computeAnchor(file, 'x'),
-    notes: [{ author: 'picr', body: `Note of ${id}.` }],
+    notes: [{ author: 'picr', fromThisTool: true, body: `Note of ${id}.` }],
   };
 }
 

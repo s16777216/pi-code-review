@@ -27,7 +27,7 @@ function discussion(id: string, file: string | null, extra: Partial<ReviewDiscus
     resolved: false,
     fromThisTool: true,
     anchor: '0123456789abcdef',
-    notes: [{ author: 'picr', body: `Note of ${id}.` }],
+    notes: [{ author: 'picr', fromThisTool: true, body: `Note of ${id}.` }],
     ...extra,
   };
 }
@@ -220,8 +220,8 @@ test('the prompt has the title, the description, the diff, and the notes with au
   const list = [
     discussion('secret-id-1', 'a.ts', {
       notes: [
-        { author: 'picr', body: 'The loop is off by one.' },
-        { author: 'alice', body: 'Fixed in the last commit.' },
+        { author: 'picr', fromThisTool: true, body: 'The loop is off by one.' },
+        { author: 'alice', fromThisTool: false, body: 'Fixed in the last commit.' },
       ],
     }),
   ];
