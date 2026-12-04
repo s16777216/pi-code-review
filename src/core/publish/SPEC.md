@@ -23,7 +23,9 @@ templates.
   recognizing this tool's own comments, and for reading the anchor and the
   recorded severity from their markers.
 - `tracedGateway.ts`: wraps a `DiscussionGateway` with one span for
-  each written discussion and for the status comment.
+  each written discussion and for the status comment. The span of a
+  written discussion holds the anchor and the severity from the marker
+  of its body.
 
 ## Capabilities
 

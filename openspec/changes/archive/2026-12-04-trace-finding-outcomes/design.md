@@ -77,6 +77,6 @@ Alternative: record the text of the notes. It was not chosen: the counts are eno
 
 ## Local SPEC.md updates
 
-- `src/core/review/SPEC.md`: the `telemetry.ts` entry names the new event helpers. Pending for `openspec-sync-specs`.
-- `src/core/publish/SPEC.md`: the `tracedGateway.ts` entry says the spans hold the anchor and the severity, and `discussion.ts` has `markerAnchor`. Pending for `openspec-sync-specs`.
-- `src/core/SPEC.md` (if it lists `types.ts`): no change expected; check it during sync.
+- `src/core/review/SPEC.md`: the `telemetry.ts` entry names the new event helpers. Synced (approved).
+- `src/core/publish/SPEC.md`: the `tracedGateway.ts` entry says the spans hold the anchor and the severity. The `discussion.ts` entry already covers `markerAnchor`. Synced (approved).
+- `src/core/SPEC.md`: does not exist. No change.
