@@ -48,6 +48,8 @@ export interface GitLabDiscussionNote {
   system: boolean;
   resolvable: boolean;
   resolved: boolean;
+  /** The user name of the account that resolved the note, or `null`. */
+  resolvedBy: string | null;
 }
 
 /** One merge request discussion. `position` comes from the first note, and is
@@ -372,6 +374,7 @@ export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
           system?: boolean;
           resolvable?: boolean;
           resolved?: boolean;
+          resolved_by?: { username?: string } | null;
           position?: { new_path?: string | null; new_line?: number | null; head_sha?: string | null } | null;
         }>;
       }>;
@@ -393,6 +396,7 @@ export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
             system: note.system ?? false,
             resolvable: note.resolvable ?? false,
             resolved: note.resolved ?? false,
+            resolvedBy: note.resolved_by?.username ?? null,
           })),
         });
       }

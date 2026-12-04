@@ -13,6 +13,9 @@ export interface HostDiscussion {
   /** True when the host reports the discussion as resolved. A general comment
    * that cannot be resolved is not resolved. */
   resolved: boolean;
+  /** The user name of the account that resolved the discussion. `null` when
+   * it is not resolved, or when the host does not say who resolved it. */
+  resolvedBy: string | null;
   /** The notes that a person or this tool wrote, oldest first. */
   notes: HostDiscussionNote[];
 }
@@ -31,6 +34,16 @@ const FINDING_MARKER = /^<!-- pi-code-review anchor=([0-9a-f]{16})(?: severity=(
 export function isFromThisTool(discussion: HostDiscussion): boolean {
   const first = discussion.notes[0];
   return first !== undefined && hasMarker(first.body);
+}
+
+/** True when this tool resolved the discussion: the account that resolved it
+ * wrote a note with this tool's marker in it. This tool posts its resolve
+ * reply before it resolves (`skip-person-resolved-discussions` design,
+ * Decision 2). An unknown resolver gives `false`. */
+export function resolvedByThisTool(discussion: HostDiscussion): boolean {
+  const { resolvedBy } = discussion;
+  if (!discussion.resolved || resolvedBy === null) return false;
+  return discussion.notes.some((note) => note.author === resolvedBy && hasMarker(note.body));
 }
 
 /** The anchor in the finding marker at the start of `body`, or `null`. */

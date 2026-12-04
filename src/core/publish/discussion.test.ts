@@ -5,6 +5,7 @@ import {
   isFromThisTool,
   markerSeverity,
   recordedSeverity,
+  resolvedByThisTool,
   toReviewDiscussion,
   unreviewedNoteOf,
   type HostDiscussion,
@@ -18,6 +19,7 @@ function discussion(overrides: Partial<HostDiscussion> = {}): HostDiscussion {
     id: 'd1',
     position: { file: 'a.ts', line: 3, commit: 'h1' },
     resolved: false,
+    resolvedBy: null,
     notes: [{ id: 1, author: 'bot', body: `<!-- pi-code-review anchor=${ANCHOR} -->\n**[important]** Bug.` }],
     ...overrides,
   };
@@ -90,4 +92,24 @@ test('recordedSeverity gives the severity of the newest note that records one', 
   assert.equal(recordedSeverity(discussion({ notes: [note(1, 'medium')] })), 'medium');
   assert.equal(recordedSeverity(discussion({ notes: [note(1, 'medium'), note(2, 'high'), note(3)] })), 'high');
   assert.equal(recordedSeverity(discussion({ notes: [] })), null);
+});
+
+test('resolvedByThisTool is true only when the resolver wrote a marked note in the discussion', () => {
+  const personReply = { id: 2, author: 'alice', body: 'Not in this merge request.' };
+  assert.equal(resolvedByThisTool(discussion({ resolved: true, resolvedBy: 'bot' })), true);
+  assert.equal(
+    resolvedByThisTool(
+      discussion({ resolved: true, resolvedBy: 'alice', notes: [...discussion().notes, personReply] }),
+    ),
+    false,
+  );
+  assert.equal(resolvedByThisTool(discussion({ resolved: true, resolvedBy: null })), false);
+  assert.equal(resolvedByThisTool(discussion({ resolved: false, resolvedBy: null })), false);
+  // The resolver wrote only notes without the marker.
+  assert.equal(
+    resolvedByThisTool(
+      discussion({ resolved: true, resolvedBy: 'bot', notes: [{ id: 1, author: 'bot', body: 'Plain.' }] }),
+    ),
+    false,
+  );
 });

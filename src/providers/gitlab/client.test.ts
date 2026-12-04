@@ -321,15 +321,56 @@ test('listDiscussions maps notes and the first note position, and follows pagina
         id: 'd1',
         position: { newPath: 'a.ts', newLine: 12, headSha: 'h1' },
         notes: [
-          { id: 1, author: 'alice', body: 'Looks off by one.', system: false, resolvable: true, resolved: false },
+          {
+            id: 1,
+            author: 'alice',
+            body: 'Looks off by one.',
+            system: false,
+            resolvable: true,
+            resolved: false,
+            resolvedBy: null,
+          },
         ],
       },
       {
         id: 'd2',
         position: null,
-        notes: [{ id: 1, author: 'bob', body: 'General question.', system: false, resolvable: false, resolved: false }],
+        notes: [
+          {
+            id: 1,
+            author: 'bob',
+            body: 'General question.',
+            system: false,
+            resolvable: false,
+            resolved: false,
+            resolvedBy: null,
+          },
+        ],
       },
     ]);
+  } finally {
+    restore();
+  }
+});
+
+test('listDiscussions reads the account that resolved a note', async () => {
+  const page = [
+    discussionJson('d1', [
+      {
+        id: 1,
+        body: 'Off by one.',
+        author: { username: 'bot' },
+        resolvable: true,
+        resolved: true,
+        resolved_by: { username: 'alice' },
+      },
+    ]),
+  ];
+  const { restore } = mockFetch(() => jsonResponse(page));
+  try {
+    const client = await GitLabClient.create({ apiUrl: API, projectId: '1', token: 'tok' });
+    const [discussion] = await client.listDiscussions('5');
+    assert.equal(discussion!.notes[0]!.resolvedBy, 'alice');
   } finally {
     restore();
   }
