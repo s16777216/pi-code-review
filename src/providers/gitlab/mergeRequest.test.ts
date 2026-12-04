@@ -127,7 +127,7 @@ test('GitLabMergeRequest lists the discussions as HostDiscussion', async () => {
     {
       id: 'd1',
       position: { newPath: 'a.ts', newLine: 1, headSha: 'h' },
-      notes: [{ id: 3, author: 'bot', body: 'x', system: false, resolvable: true, resolved: true }],
+      notes: [{ id: 3, author: 'bot', body: 'x', system: false, resolvable: true, resolved: true, resolvedBy: null }],
     },
   ];
 
@@ -136,6 +136,7 @@ test('GitLabMergeRequest lists the discussions as HostDiscussion', async () => {
       id: 'd1',
       position: { file: 'a.ts', line: 1, commit: 'h' },
       resolved: true,
+      resolvedBy: null,
       notes: [{ id: 3, author: 'bot', body: 'x' }],
     },
   ]);
@@ -266,23 +267,56 @@ test("listDiscussions maps GitLab discussions, drops system notes, and marks thi
           system: false,
           resolvable: true,
           resolved: true,
+          resolvedBy: null,
         },
-        { id: 1, author: 'alice', body: 'Fixed, thanks.', system: false, resolvable: true, resolved: true },
+        {
+          id: 1,
+          author: 'alice',
+          body: 'Fixed, thanks.',
+          system: false,
+          resolvable: true,
+          resolved: true,
+          resolvedBy: null,
+        },
       ],
     },
     {
       id: 'person',
       position: null,
       notes: [
-        { id: 1, author: 'carol', body: 'added 1 commit', system: true, resolvable: false, resolved: false },
-        { id: 1, author: 'bob', body: 'This is intentional.', system: false, resolvable: false, resolved: false },
+        {
+          id: 1,
+          author: 'carol',
+          body: 'added 1 commit',
+          system: true,
+          resolvable: false,
+          resolved: false,
+          resolvedBy: null,
+        },
+        {
+          id: 1,
+          author: 'bob',
+          body: 'This is intentional.',
+          system: false,
+          resolvable: false,
+          resolved: false,
+          resolvedBy: null,
+        },
       ],
     },
     {
       id: 'only-system',
       position: null,
       notes: [
-        { id: 1, author: 'carol', body: 'changed the description', system: true, resolvable: false, resolved: false },
+        {
+          id: 1,
+          author: 'carol',
+          body: 'changed the description',
+          system: true,
+          resolvable: false,
+          resolved: false,
+          resolvedBy: null,
+        },
       ],
     },
   ];
@@ -322,8 +356,8 @@ test('listDiscussions treats a discussion as open while any resolvable note is u
       id: 'd',
       position: null,
       notes: [
-        { id: 1, author: 'a', body: 'x', system: false, resolvable: true, resolved: true },
-        { id: 1, author: 'b', body: 'y', system: false, resolvable: true, resolved: false },
+        { id: 1, author: 'a', body: 'x', system: false, resolvable: true, resolved: true, resolvedBy: null },
+        { id: 1, author: 'b', body: 'y', system: false, resolvable: true, resolved: false, resolvedBy: null },
       ],
     },
   ];
@@ -365,6 +399,7 @@ test('listDiscussions reads the anchor from the marker of a discussion this tool
           system: false,
           resolvable: true,
           resolved: false,
+          resolvedBy: null,
         },
       ],
     },
@@ -379,6 +414,7 @@ test('listDiscussions reads the anchor from the marker of a discussion this tool
           system: false,
           resolvable: true,
           resolved: false,
+          resolvedBy: null,
         },
       ],
     },

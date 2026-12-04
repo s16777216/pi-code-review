@@ -7,6 +7,7 @@ import {
   discussionAnchor,
   isFromThisTool,
   recordedSeverity,
+  resolvedByThisTool,
   unreviewedNoteOf,
   type HostDiscussion,
   type UnreviewedNote,
@@ -27,7 +28,12 @@ export interface PublisherOptions {
 
 /** What `publish` does with one finding, decided before anything is posted
  * (`merge-findings-on-publish` design, Decision 2). */
-type FindingTarget = { kind: 'skip'; discussionId: string } | { kind: 'reply'; discussionId: string } | { kind: 'new' };
+/** `personResolved` marks a skip because a person resolved the discussion
+ * (`skip-person-resolved-discussions` design, Decision 3). */
+type FindingTarget =
+  | { kind: 'skip'; discussionId: string; personResolved?: true }
+  | { kind: 'reply'; discussionId: string }
+  | { kind: 'new' };
 
 /** Findings with the same target: one new discussion at one file and line,
  * or one reply in one discussion. Findings keep their findings file order. */
@@ -42,9 +48,12 @@ interface ExistingDiscussions {
   byId: Map<string, HostDiscussion>;
   /** For each anchor of an open discussion that this tool started, the ID of that discussion. */
   openOwnByAnchor: Map<string, string>;
-  /** For each anchor of a resolved discussion that this tool started, the ID
-   * of the last such discussion in the host's list, which is the newest. */
+  /** For each anchor of a resolved discussion that this tool started and
+   * resolved, the ID of the last such discussion in the host's list, which is the newest. */
   resolvedOwnByAnchor: Map<string, string>;
+  /** For each anchor of a discussion that this tool started and a person
+   * resolved, the ID of the last such discussion. It wins over `resolvedOwnByAnchor`. */
+  personResolvedOwnByAnchor: Map<string, string>;
   /** The last general comment from this tool that lists unreviewed files. */
   unreviewedNote: UnreviewedNote | null;
 }
@@ -62,15 +71,19 @@ export class Publisher {
   }
 
   /** Decides each finding's target by these rules (`publish-into-existing-
-   * discussions` Decision 1, and `merge-findings-on-publish` Decision 1):
+   * discussions` Decision 1, `merge-findings-on-publish` Decision 1, and
+   * `skip-person-resolved-discussions` Decision 3):
    *
    * - `relatesTo` names a discussion that no longer exists → new discussion.
    * - `relatesTo` names an open discussion → nothing.
-   * - `relatesTo` names a resolved discussion → reply, then reopen it.
+   * - `relatesTo` names a discussion that this tool resolved → reply, then reopen it.
+   * - `relatesTo` names a discussion that a person resolved → nothing.
    * - no `relatesTo`, and an open discussion from this tool has the same
    *   anchor → nothing.
-   * - no `relatesTo`, and only a resolved discussion from this tool has the
-   *   same anchor → reply in it, then reopen it.
+   * - no `relatesTo`, and a person resolved a discussion from this tool with
+   *   the same anchor → nothing.
+   * - no `relatesTo`, and only resolved discussions that this tool resolved
+   *   have the same anchor → reply in the last one, then reopen it.
    * - otherwise → new discussion.
    *
    * Then it merges the findings with the same target into one comment
@@ -93,6 +106,12 @@ export class Publisher {
       const target = decideTarget(finding, existing);
       if (target.kind === 'skip') {
         skipped += 1;
+        if (target.personResolved) {
+          this.logger.debug(
+            { file: finding.file, line: finding.line, discussionId: target.discussionId },
+            'skipped a finding: a person resolved its discussion',
+          );
+        }
         const highest = covered.get(target.discussionId);
         if (highest === undefined || SEVERITY_RANK[finding.severity] > SEVERITY_RANK[highest.severity]) {
           covered.set(target.discussionId, finding);
@@ -229,6 +248,7 @@ export class Publisher {
 
     const openOwnByAnchor = new Map<string, string>();
     const resolvedOwnByAnchor = new Map<string, string>();
+    const personResolvedOwnByAnchor = new Map<string, string>();
     let unreviewedNote: ExistingDiscussions['unreviewedNote'] = null;
     for (const discussion of discussions) {
       const note = unreviewedNoteOf(discussion);
@@ -240,13 +260,15 @@ export class Publisher {
       const anchor = discussionAnchor(discussion);
       if (anchor === null) continue;
       // A later discussion in the list replaces an earlier one: the newest wins.
-      if (discussion.resolved) resolvedOwnByAnchor.set(anchor, discussion.id);
-      else openOwnByAnchor.set(anchor, discussion.id);
+      if (!discussion.resolved) openOwnByAnchor.set(anchor, discussion.id);
+      else if (resolvedByThisTool(discussion)) resolvedOwnByAnchor.set(anchor, discussion.id);
+      else personResolvedOwnByAnchor.set(anchor, discussion.id);
     }
     return {
       byId: new Map(discussions.map((discussion) => [discussion.id, discussion])),
       openOwnByAnchor,
       resolvedOwnByAnchor,
+      personResolvedOwnByAnchor,
       unreviewedNote,
     };
   }
@@ -349,11 +371,17 @@ function decideTarget(finding: Finding, existing: ExistingDiscussions | null): F
   if (finding.relatesTo !== undefined) {
     const related = existing.byId.get(finding.relatesTo);
     if (related === undefined) return { kind: 'new' };
-    return related.resolved ? { kind: 'reply', discussionId: related.id } : { kind: 'skip', discussionId: related.id };
+    if (!related.resolved) return { kind: 'skip', discussionId: related.id };
+    // Only a discussion that this tool resolved is reopened: a person's resolve is a decision.
+    return resolvedByThisTool(related)
+      ? { kind: 'reply', discussionId: related.id }
+      : { kind: 'skip', discussionId: related.id, personResolved: true };
   }
   if (finding.anchor !== undefined) {
     const openId = existing.openOwnByAnchor.get(finding.anchor);
     if (openId !== undefined) return { kind: 'skip', discussionId: openId };
+    const personResolvedId = existing.personResolvedOwnByAnchor.get(finding.anchor);
+    if (personResolvedId !== undefined) return { kind: 'skip', discussionId: personResolvedId, personResolved: true };
     const resolvedId = existing.resolvedOwnByAnchor.get(finding.anchor);
     if (resolvedId !== undefined) return { kind: 'reply', discussionId: resolvedId };
   }

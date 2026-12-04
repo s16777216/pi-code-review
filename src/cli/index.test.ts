@@ -20,6 +20,8 @@ const SOURCE = { host: 'gitlab', projectId: '1', mergeRequestIid: '2' };
  * discussion side, like a host's real class, with no host behind it. */
 class FakeMergeRequest implements ChangeRequest<unknown>, DiscussionGateway {
   discussions: { body: string; position: Position }[] = [];
+  /** The IDs of the discussions that got a reply. */
+  replies: string[] = [];
   /** What `list` returns; the publish tests can set it. */
   existing: HostDiscussion[] = [];
   notes: { body: string; noteId?: number }[] = [];
@@ -49,7 +51,9 @@ class FakeMergeRequest implements ChangeRequest<unknown>, DiscussionGateway {
     this.discussions.push({ body, position });
   }
 
-  async reply(): Promise<void> {}
+  async reply(discussionId: string): Promise<void> {
+    this.replies.push(discussionId);
+  }
 
   async setResolved(): Promise<void> {}
 
@@ -308,6 +312,7 @@ test('runPublish still fails on a high finding that relates to an open discussio
       id: 'd1',
       position: { file: 'a.ts', line: 2, commit: 'old' },
       resolved: false,
+      resolvedBy: null,
       notes: [{ id: 1, author: 'bot', body: '<!-- pi-code-review -->\n**[high]** Off-by-one.' }],
     },
   ];
@@ -323,6 +328,39 @@ test('runPublish still fails on a high finding that relates to an open discussio
   const passed = await runPublish({ config: fixturePublishConfig(), gateway: client, findingsFile });
 
   assert.equal(client.discussions.length, 0);
+  assert.equal(passed, false);
+});
+
+test('runPublish still fails on a high finding whose discussion a person resolved, and posts nothing', async () => {
+  const client = new FakeMergeRequest(
+    { title: 'unused', description: '', diffRefs: { baseSha: 'base', startSha: 'start', headSha: 'head' } },
+    [],
+  );
+  client.existing = [
+    {
+      id: 'd1',
+      position: { file: 'a.ts', line: 2, commit: 'old' },
+      resolved: true,
+      resolvedBy: 'alice',
+      notes: [
+        { id: 1, author: 'other-bot', body: 'Off-by-one.' },
+        { id: 2, author: 'alice', body: '暫不處理：not in this merge request.' },
+      ],
+    },
+  ];
+  const findingsFile: FindingsFile<unknown, unknown> = {
+    unreviewedFiles: [],
+    warnings: [],
+    resolved: [],
+    diffRefs: { baseSha: 'base', startSha: 'start', headSha: 'head' },
+    source: SOURCE,
+    findings: [{ file: 'a.ts', line: 2, severity: 'high', summary: 'Off-by-one bug.', relatesTo: 'd1' }],
+  };
+
+  const passed = await runPublish({ config: fixturePublishConfig(), gateway: client, findingsFile });
+
+  assert.equal(client.discussions.length, 0);
+  assert.equal(client.replies.length, 0);
   assert.equal(passed, false);
 });
 

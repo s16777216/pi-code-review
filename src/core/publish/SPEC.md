@@ -9,7 +9,8 @@ templates.
 ## Contents
 
 - `publisher.ts`: `Publisher`. Decides what to create, reply to,
-  reopen, or resolve, and posts it. Merges findings on the same file
+  reopen, or resolve, and posts it. Reopens only discussions that this
+  tool resolved, and skips those that a person resolved. Merges findings on the same file
   and range into one comment. Keeps the review status comment. Replies in
   an open discussion when a covered finding has a higher severity than the
   discussion recorded.
@@ -20,8 +21,8 @@ templates.
   `src/core/template.ts`.
 - `marker.ts`: the hidden markers that identify this tool's comments.
 - `discussion.ts`: host-neutral discussion types and helpers for
-  recognizing this tool's own comments, and for reading the anchor and the
-  recorded severity from their markers.
+  recognizing this tool's own comments and the discussions it resolved, and
+  for reading the anchor and the recorded severity from their markers.
 - `tracedGateway.ts`: wraps a `DiscussionGateway` with one span for
   each written discussion and for the status comment. The span of a
   written discussion holds the anchor and the severity from the marker

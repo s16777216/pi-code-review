@@ -127,8 +127,11 @@ function existingDiscussion(
     severity?: string;
     /** Later notes: the body of each one. */
     later?: string[];
+    /** Who resolved a resolved discussion. By default this tool (`bot`) for its own discussion, and a person otherwise. */
+    resolvedBy?: string | null;
   },
 ): HostDiscussion {
+  const defaultResolver = options.own ? 'bot' : 'alice';
   const marker = options.own
     ? options.anchor
       ? `<!-- pi-code-review anchor=${options.anchor}${options.severity ? ` severity=${options.severity}` : ''} -->\n`
@@ -138,6 +141,7 @@ function existingDiscussion(
     id,
     position: { file: 'a.ts', line: options.newLine ?? 3, commit: 'old-head' },
     resolved: options.resolved,
+    resolvedBy: options.resolved ? (options.resolvedBy === undefined ? defaultResolver : options.resolvedBy) : null,
     notes: [
       { id: 1, author: options.own ? 'bot' : 'alice', body: `${marker}**[high]** Bug A.` },
       ...(options.later ?? []).map((body, index) => ({ id: index + 2, author: 'bot', body })),
@@ -149,15 +153,18 @@ function recordingLogger(): {
   logger: import('../../logger.ts').Logger;
   warnings: Record<string, unknown>[];
   infos: Record<string, unknown>[];
+  debugs: Record<string, unknown>[];
 } {
   const warnings: Record<string, unknown>[] = [];
   const infos: Record<string, unknown>[] = [];
+  const debugs: Record<string, unknown>[] = [];
   const logger = {
     warn: (obj: Record<string, unknown>) => warnings.push(obj),
     info: (obj: Record<string, unknown>) => infos.push(obj),
+    debug: (obj: Record<string, unknown>) => debugs.push(obj),
     error: () => {},
   } as unknown as import('../../logger.ts').Logger;
-  return { logger, warnings, infos };
+  return { logger, warnings, infos, debugs };
 }
 
 const bugA: Finding = { file: 'a.ts', line: 3, severity: 'high', summary: 'Bug A.', anchor: ANCHOR };
@@ -268,6 +275,68 @@ test('publish replies in the last of two resolved discussions from this tool wit
     ['newer'],
   );
   assert.deepEqual(writer.resolvedChanges, [{ discussionId: 'newer', resolved: false }]);
+});
+
+// --- skip-person-resolved-discussions ---
+
+test("publish skips a finding that relates to a person's discussion that a person resolved", async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: false, resolved: true })];
+  const { logger, debugs } = recordingLogger();
+
+  await new Publisher(writer, { logger }).publish([{ ...bugA, relatesTo: 'd1' }]);
+
+  assert.equal(writer.calls.length, 0);
+  assert.equal(writer.replies.length, 0);
+  assert.deepEqual(writer.resolvedChanges, []);
+  assert.deepEqual(debugs, [{ file: 'a.ts', line: 3, discussionId: 'd1' }]);
+});
+
+test('publish skips a finding that relates to a discussion of this tool that a person resolved', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: true, resolved: true, anchor: ANCHOR, resolvedBy: 'alice' })];
+
+  await new Publisher(writer).publish([{ ...bugA, relatesTo: 'd1' }]);
+
+  assert.equal(writer.calls.length, 0);
+  assert.equal(writer.replies.length, 0);
+  assert.deepEqual(writer.resolvedChanges, []);
+});
+
+test('publish skips a finding that relates to a resolved discussion with an unknown resolver', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: true, resolved: true, anchor: ANCHOR, resolvedBy: null })];
+
+  await new Publisher(writer).publish([{ ...bugA, relatesTo: 'd1' }]);
+
+  assert.equal(writer.calls.length, 0);
+  assert.equal(writer.replies.length, 0);
+  assert.deepEqual(writer.resolvedChanges, []);
+});
+
+test('publish skips a finding whose anchor matches a discussion of this tool that a person resolved', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [existingDiscussion('d1', { own: true, resolved: true, anchor: ANCHOR, resolvedBy: 'alice' })];
+
+  await new Publisher(writer).publish([{ ...bugA, anchor: ANCHOR }]);
+
+  assert.equal(writer.calls.length, 0);
+  assert.equal(writer.replies.length, 0);
+  assert.deepEqual(writer.resolvedChanges, []);
+});
+
+test('a person resolve wins over a discussion that this tool resolved with the same anchor', async () => {
+  const writer = new FakeGateway();
+  writer.existing = [
+    existingDiscussion('by-person', { own: true, resolved: true, anchor: ANCHOR, resolvedBy: 'alice' }),
+    existingDiscussion('by-tool', { own: true, resolved: true, anchor: ANCHOR }),
+  ];
+
+  await new Publisher(writer).publish([{ ...bugA, anchor: ANCHOR }]);
+
+  assert.equal(writer.calls.length, 0);
+  assert.equal(writer.replies.length, 0);
+  assert.deepEqual(writer.resolvedChanges, []);
 });
 
 test("publish creates a new discussion when only a person's resolved discussion is on the same line", async () => {
@@ -486,7 +555,7 @@ test('publish resolves nothing when the discussions cannot be read', async () =>
 const tooLarge = (path: string) => ({ path, reason: 'too_large' as const });
 
 function unreviewedNoteDiscussion(id: string, noteId: number, body: string): HostDiscussion {
-  return { id, position: null, resolved: false, notes: [{ id: noteId, author: 'bot', body }] };
+  return { id, position: null, resolved: false, resolvedBy: null, notes: [{ id: noteId, author: 'bot', body }] };
 }
 
 const oneFinding: Finding = { file: 'a.ts', line: 3, severity: 'low', summary: 'Bug A.' };

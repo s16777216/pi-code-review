@@ -4,7 +4,16 @@ import type { GitLabDiscussion } from './client.ts';
 import { toHostDiscussion } from './discussions.ts';
 
 function note(overrides: Partial<GitLabDiscussion['notes'][number]> = {}): GitLabDiscussion['notes'][number] {
-  return { id: 1, author: 'alice', body: 'x', system: false, resolvable: true, resolved: false, ...overrides };
+  return {
+    id: 1,
+    author: 'alice',
+    body: 'x',
+    system: false,
+    resolvable: true,
+    resolved: false,
+    resolvedBy: null,
+    ...overrides,
+  };
 }
 
 test('toHostDiscussion maps the position and keeps the note ids', () => {
@@ -17,8 +26,33 @@ test('toHostDiscussion maps the position and keeps the note ids', () => {
     id: 'd1',
     position: { file: 'a.ts', line: 12, commit: 'h1' },
     resolved: false,
+    resolvedBy: null,
     notes: [{ id: 7, author: 'alice', body: 'x' }],
   });
+});
+
+test('toHostDiscussion takes the resolver from the last resolvable note that names one', () => {
+  const host = toHostDiscussion({
+    id: 'd1',
+    position: null,
+    notes: [
+      note({ id: 1, resolved: true, resolvedBy: 'alice' }),
+      note({ id: 2, resolved: true, resolvedBy: 'bob' }),
+      note({ id: 3, resolved: true, resolvedBy: null }),
+    ],
+  });
+  assert.equal(host.resolved, true);
+  assert.equal(host.resolvedBy, 'bob');
+});
+
+test('toHostDiscussion gives no resolver for an open discussion', () => {
+  const host = toHostDiscussion({
+    id: 'd1',
+    position: null,
+    notes: [note({ id: 1, resolved: true, resolvedBy: 'alice' }), note({ id: 2, resolved: false })],
+  });
+  assert.equal(host.resolved, false);
+  assert.equal(host.resolvedBy, null);
 });
 
 test('toHostDiscussion leaves out system notes', () => {
