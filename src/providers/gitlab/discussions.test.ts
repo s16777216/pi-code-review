@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { GitLabDiscussion } from './client.ts';
+import { resolvedByThisTool } from '../../core/publish/discussion.ts';
 import { toHostDiscussion } from './discussions.ts';
 
 function note(overrides: Partial<GitLabDiscussion['notes'][number]> = {}): GitLabDiscussion['notes'][number] {
@@ -31,18 +32,48 @@ test('toHostDiscussion maps the position and keeps the note ids', () => {
   });
 });
 
-test('toHostDiscussion takes the resolver from the last resolvable note that names one', () => {
+test('toHostDiscussion takes the resolver from the earliest resolvable note that names one', () => {
   const host = toHostDiscussion({
     id: 'd1',
     position: null,
     notes: [
-      note({ id: 1, resolved: true, resolvedBy: 'alice' }),
-      note({ id: 2, resolved: true, resolvedBy: 'bob' }),
-      note({ id: 3, resolved: true, resolvedBy: null }),
+      note({ id: 1, resolved: true, resolvedBy: null }),
+      note({ id: 2, resolved: true, resolvedBy: 'alice' }),
+      note({ id: 3, resolved: true, resolvedBy: 'bob' }),
     ],
   });
   assert.equal(host.resolved, true);
-  assert.equal(host.resolvedBy, 'bob');
+  assert.equal(host.resolvedBy, 'alice');
+});
+
+test('a discussion that a person resolved is not read as resolved by this tool after a later reply of this tool', () => {
+  const marker = '<!-- pi-code-review anchor=a5686bf788fe5ebf severity=high -->';
+  const host = toHostDiscussion({
+    id: 'd1',
+    position: null,
+    notes: [
+      note({ id: 1, author: 'ocr-bot', body: 'x', resolved: true, resolvedBy: 'leo' }),
+      note({ id: 2, author: 'leo', body: 'Not now.', resolved: true, resolvedBy: 'leo' }),
+      // GitLab marks a reply in a resolved thread as resolved by the account that posts it.
+      note({ id: 3, author: 'bot', body: marker, resolved: true, resolvedBy: 'bot' }),
+    ],
+  });
+  assert.equal(host.resolvedBy, 'leo');
+  assert.equal(resolvedByThisTool(host), false);
+});
+
+test('a discussion that this tool resolved after a person resolved it before is read as resolved by this tool', () => {
+  const marker = '<!-- pi-code-review anchor=a5686bf788fe5ebf severity=high -->';
+  const host = toHostDiscussion({
+    id: 'd1',
+    position: null,
+    notes: [
+      note({ id: 1, author: 'bot', body: marker, resolved: true, resolvedBy: 'bot' }),
+      note({ id: 2, author: 'leo', body: 'Not now.', resolved: true, resolvedBy: 'bot' }),
+    ],
+  });
+  assert.equal(host.resolvedBy, 'bot');
+  assert.equal(resolvedByThisTool(host), true);
 });
 
 test('toHostDiscussion gives no resolver for an open discussion', () => {

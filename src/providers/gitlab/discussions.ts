@@ -5,15 +5,15 @@ import type { GitLabDiscussion } from './client.ts';
  * system notes ("added 1 commit", ...) describe events, not opinions, so they
  * are left out. The discussion is resolved when it has resolvable notes and
  * all of them are resolved; a general comment that cannot be resolved counts
- * as open. `resolvedBy` comes from the last resolvable note that names the
- * account (`skip-person-resolved-discussions` design, Decision 1). */
+ * as open. `resolvedBy` comes from the earliest resolvable note that names the
+ * account: GitLab marks a note posted in a resolved discussion as resolved by
+ * its author, so a later note can name an account that did not resolve it
+ * (`fix-resolver-detection` design, Decision 1). */
 export function toHostDiscussion(discussion: GitLabDiscussion): HostDiscussion {
   const notes = discussion.notes.filter((note) => !note.system);
   const resolvable = notes.filter((note) => note.resolvable);
   const resolved = resolvable.length > 0 && resolvable.every((note) => note.resolved);
-  const resolvedBy = resolved
-    ? ([...resolvable].reverse().find((note) => note.resolvedBy !== null)?.resolvedBy ?? null)
-    : null;
+  const resolvedBy = resolved ? (resolvable.find((note) => note.resolvedBy !== null)?.resolvedBy ?? null) : null;
   return {
     id: discussion.id,
     position: discussion.position
