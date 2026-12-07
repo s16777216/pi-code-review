@@ -18,7 +18,7 @@ import {
 import { type FindingsFile, readFindingsFile, writeFindingsFile } from '../findingsFile.ts';
 import { gitlabHost } from '../providers/index.ts';
 import type { ChangeRequest, CodeHost, DiscussionGateway, HostFlags } from '../core/ports.ts';
-import { Publisher } from '../core/publish/publisher.ts';
+import { Publisher, splitHeldBack } from '../core/publish/publisher.ts';
 import { loadTemplates, type CommentTemplates } from '../core/publish/template.ts';
 import { traceGateway } from '../core/publish/tracedGateway.ts';
 import { NOOP_SPAN } from '../core/review/telemetry.ts';
@@ -178,9 +178,15 @@ export async function runPublish(options: PublishOptions): Promise<boolean> {
   const telemetry = options.telemetry ?? NOOP_SPAN;
   const { gateway, counts } = traceGateway(options.gateway, telemetry);
 
-  logger.info(`Publishing ${findingsFile.findings.length} finding(s) to GitLab...`);
+  // A finding that the verifier did not confirm gets no comment and does not count for pass/fail
+  // (`hold-back-unconfirmed-findings` design, Decisions 2 and 4).
+  const { publishable, heldBack } = splitHeldBack(findingsFile.findings);
+  logger.info(`Publishing ${publishable.length} finding(s) to GitLab...`);
+  if (heldBack.length > 0) {
+    logger.info({ heldBack: heldBack.length }, 'held back findings that the verifier did not confirm');
+  }
   await new Publisher(gateway, { logger, ...(options.templates ? { templates: options.templates } : {}) }).publish(
-    findingsFile.findings,
+    publishable,
     findingsFile.resolved,
     findingsFile.unreviewedFiles,
     { failed: findingsFile.failed, warnings: findingsFile.warnings },
@@ -189,7 +195,7 @@ export async function runPublish(options: PublishOptions): Promise<boolean> {
   // A review that failed is not a pass, whatever the threshold is
   // (`harden-run-failures` design, Decision 7).
   telemetry.setAttributes({
-    'picr.findings': findingsFile.findings.length,
+    'picr.findings': publishable.length,
     'picr.discussions.created': counts.created,
     'picr.discussions.replied': counts.replied,
     'picr.discussions.resolved': counts.resolved,
@@ -200,7 +206,7 @@ export async function runPublish(options: PublishOptions): Promise<boolean> {
     telemetry.setAttributes({ 'picr.outcome': 'fail' });
     return false;
   }
-  const passed = decidePassFail(findingsFile.findings, config.failOnSeverity);
+  const passed = decidePassFail(publishable, config.failOnSeverity);
   telemetry.setAttributes({ 'picr.outcome': passed ? 'pass' : 'fail' });
   logger.info(`Result: ${passed ? 'pass' : 'fail'} (threshold: ${config.failOnSeverity}).`);
   return passed;

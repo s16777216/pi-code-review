@@ -6,6 +6,7 @@ import pino from 'pino';
 import type { PublishConfig, ReviewConfig } from '../config.ts';
 import type { ChangeRequest, DiscussionGateway } from '../core/ports.ts';
 import { toReviewDiscussion, type HostDiscussion } from '../core/publish/discussion.ts';
+import { MARKER } from '../core/publish/marker.ts';
 import type { ChangedFileDiff, ReviewContext, ReviewDiscussion } from '../core/types.ts';
 import type { FindingsFile } from '../findingsFile.ts';
 import { computeAnchor } from '../core/review/anchor.ts';
@@ -362,6 +363,88 @@ test('runPublish still fails on a high finding whose discussion a person resolve
   assert.equal(client.discussions.length, 0);
   assert.equal(client.replies.length, 0);
   assert.equal(passed, false);
+});
+
+function heldBackFile(
+  verdict: 'confirmed' | 'uncertain' | 'unverified' | undefined,
+  relatesTo?: string,
+): FindingsFile<unknown, unknown> {
+  return {
+    unreviewedFiles: [],
+    warnings: [],
+    resolved: [],
+    diffRefs: { baseSha: 'base', startSha: 'start', headSha: 'head' },
+    source: SOURCE,
+    findings: [
+      {
+        file: 'a.ts',
+        line: 2,
+        severity: 'high',
+        summary: 'Off-by-one bug.',
+        ...(verdict === undefined ? {} : { verdict }),
+        ...(relatesTo === undefined ? {} : { relatesTo }),
+      },
+    ],
+  };
+}
+
+function emptyMergeRequest(): FakeMergeRequest {
+  return new FakeMergeRequest(
+    { title: 'unused', description: '', diffRefs: { baseSha: 'base', startSha: 'start', headSha: 'head' } },
+    [],
+  );
+}
+
+for (const verdict of ['uncertain', 'unverified'] as const) {
+  test(`runPublish holds back a high finding with the verdict ${verdict}: no comment, and it passes`, async () => {
+    const client = emptyMergeRequest();
+
+    const passed = await runPublish({
+      config: fixturePublishConfig(),
+      gateway: client,
+      findingsFile: heldBackFile(verdict),
+    });
+
+    assert.equal(client.discussions.length, 0);
+    assert.equal(passed, true);
+  });
+}
+
+test('runPublish holds back an uncertain finding that relates to a discussion this tool resolved: no reply, no reopen', async () => {
+  const client = emptyMergeRequest();
+  client.existing = [
+    {
+      id: 'd1',
+      position: { file: 'a.ts', line: 2, commit: 'old' },
+      resolved: true,
+      resolvedBy: 'bot',
+      notes: [{ id: 1, author: 'bot', body: `${MARKER}**[high]** Off-by-one.` }],
+    },
+  ];
+
+  await runPublish({
+    config: fixturePublishConfig(),
+    gateway: client,
+    findingsFile: heldBackFile('uncertain', 'd1'),
+  });
+
+  assert.equal(client.discussions.length, 0);
+  assert.equal(client.replies.length, 0);
+});
+
+test('runPublish still publishes and fails on a confirmed finding and on a finding with no verdict', async () => {
+  for (const verdict of ['confirmed', undefined] as const) {
+    const client = emptyMergeRequest();
+
+    const passed = await runPublish({
+      config: fixturePublishConfig(),
+      gateway: client,
+      findingsFile: heldBackFile(verdict),
+    });
+
+    assert.equal(client.discussions.length, 1, String(verdict));
+    assert.equal(passed, false, String(verdict));
+  }
 });
 
 test('runPublish decides pass or fail from the findings only, not from fixed declarations', async () => {
