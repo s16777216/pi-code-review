@@ -8,4 +8,4 @@
 ## 2. Check
 
 - [x] 2.1 Run `npm run build`, `npm test`, `npm run lint`, and `npm run format:check` for the changed files.
-- [ ] 2.2 Run `openspec-sync-specs` for `review-output`.
+- [x] 2.2 Run `openspec-sync-specs` for `review-output`.
