@@ -34,9 +34,12 @@ export function traceGateway(
             'picr.severity': markerSeverity(body) ?? undefined,
           },
         },
-        async () => {
-          await gateway.createDiscussion(position, body);
+        async (span) => {
+          const discussionId = await gateway.createDiscussion(position, body);
           counts.created += 1;
+          // The host may give no ID; the anchor still joins the discussion to its finding.
+          if (discussionId !== null) span.setAttributes({ 'picr.discussion_id': discussionId });
+          return discussionId;
         },
       ),
     reply: (discussionId, body) =>

@@ -89,7 +89,10 @@ export class GitLabMergeRequest implements ChangeRequest<GitLabDiffRefs>, Discus
     return (await this.client.listDiscussions(this.mergeRequestIid)).map(toHostDiscussion);
   }
 
-  async createDiscussion(position: { file: string; line: number; endLine?: number }, body: string): Promise<void> {
+  async createDiscussion(
+    position: { file: string; line: number; endLine?: number },
+    body: string,
+  ): Promise<string | null> {
     if (this.diffRefs === undefined) {
       throw new Error(
         'GitLabMergeRequest.createDiscussion() needs the diff refs: restore it from a snapshot, or load() it first.',
@@ -107,7 +110,7 @@ export class GitLabMergeRequest implements ChangeRequest<GitLabDiffRefs>, Discus
       const start = changes.oldPositionOf(position.file, position.line);
       const end = changes.oldPositionOf(position.file, position.endLine);
       if (start !== null && end !== null) {
-        await this.client.createDiscussion(this.mergeRequestIid, body, {
+        return this.client.createDiscussion(this.mergeRequestIid, body, {
           ...this.diffRefs,
           oldPath: position.file,
           newPath: position.file,
@@ -118,12 +121,11 @@ export class GitLabMergeRequest implements ChangeRequest<GitLabDiffRefs>, Discus
             end: { newLine: position.endLine, ...end },
           },
         });
-        return;
       }
     }
 
     const oldLine = changes.oldLineFor(position.file, position.line);
-    await this.client.createDiscussion(this.mergeRequestIid, body, {
+    return this.client.createDiscussion(this.mergeRequestIid, body, {
       ...this.diffRefs,
       oldPath: position.file,
       newPath: position.file,

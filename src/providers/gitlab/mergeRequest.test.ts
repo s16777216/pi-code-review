@@ -30,8 +30,9 @@ class FakeWriter implements GitLabApi {
   async getFileContent(): Promise<FileContentResult> {
     throw new Error('not used');
   }
-  async createDiscussion(iid: string, body: string, position: DiscussionPosition): Promise<void> {
+  async createDiscussion(iid: string, body: string, position: DiscussionPosition): Promise<string | null> {
     this.log.push(['createDiscussion', iid, body, position]);
+    return 'new-discussion';
   }
   async addDiscussionNote(iid: string, id: string, body: string): Promise<void> {
     this.log.push(['addDiscussionNote', iid, id, body]);
@@ -176,7 +177,9 @@ class FakeGitLabApi implements GitLabApi {
     return this.discussions;
   }
 
-  async createDiscussion(): Promise<void> {}
+  async createDiscussion(): Promise<string | null> {
+    return null;
+  }
   async addDiscussionNote(): Promise<void> {}
   async setDiscussionResolved(): Promise<void> {}
   async createNote(): Promise<void> {}
@@ -498,4 +501,13 @@ test('GitLabMergeRequest posts a range with endLine equal to line as a single-li
   const [, , , position] = writer.log[0]! as [unknown, unknown, unknown, DiscussionPosition];
   assert.equal(position.lineRange, undefined);
   assert.equal(position.newLine, 2);
+});
+
+test('GitLabMergeRequest returns the discussion ID for a single line and for a range', async () => {
+  const writer = new FakeWriter();
+  writer.diff = [{ oldPath: 'a.ts', newPath: 'a.ts', diffHunks: '@@ -5,3 +5,4 @@\n a\n+b\n c\n d' }];
+  const mr = new GitLabMergeRequest(writer, '5', REFS);
+
+  assert.equal(await mr.createDiscussion({ file: 'a.ts', line: 6 }, 'One.'), 'new-discussion');
+  assert.equal(await mr.createDiscussion({ file: 'a.ts', line: 6, endLine: 8 }, 'Range.'), 'new-discussion');
 });

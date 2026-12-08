@@ -10,8 +10,10 @@ export interface DiscussionGateway {
   /** Every discussion of the change request, oldest first. */
   list(): Promise<HostDiscussion[]>;
   /** Starts a discussion on a new-file line, or on the range `line` to
-   * `endLine` when `endLine` is set (`report-finding-line-ranges`). */
-  createDiscussion(position: { file: string; line: number; endLine?: number }, body: string): Promise<void>;
+   * `endLine` when `endLine` is set (`report-finding-line-ranges`). Returns the
+   * ID of the new discussion, or `null` when the host gives none
+   * (`record-created-discussion-id` design, Decision 1). */
+  createDiscussion(position: { file: string; line: number; endLine?: number }, body: string): Promise<string | null>;
   reply(discussionId: string, body: string): Promise<void>;
   setResolved(discussionId: string, resolved: boolean): Promise<void>;
   /** Creates a general comment on the change request. */

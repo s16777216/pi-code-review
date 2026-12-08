@@ -12,14 +12,14 @@ const ANCHOR = '0123456789abcdef';
 
 const gateway: DiscussionGateway = {
   list: async () => [],
-  createDiscussion: async () => {},
+  createDiscussion: async () => null,
   reply: async () => {},
   setResolved: async () => {},
   createNote: async () => {},
   updateNote: async () => {},
 };
 
-async function spansOf(write: (traced: DiscussionGateway) => Promise<void>) {
+async function spansOf(write: (traced: DiscussionGateway) => Promise<unknown>) {
   const memory = new InMemoryTelemetryContext();
   await memory.startSpan({ name: 'picr.publish' }, (root) => write(traceGateway(gateway, root).gateway));
   return memory.getSpans().filter((span) => span.name !== 'picr.publish');
@@ -51,4 +51,22 @@ test('the span of a resolve reply has the discussion ID and no anchor', async ()
   const [span] = await spansOf((traced) => traced.reply('d1', `${MARKER}\nThe problem is fixed.`));
   assert.equal(span!.attributes['picr.discussion_id'], 'd1');
   assert.equal('picr.anchor' in span!.attributes, false);
+});
+
+test('the span of a created discussion holds the discussion ID that the host gave', async () => {
+  const memory = new InMemoryTelemetryContext();
+  const created = await memory.startSpan({ name: 'picr.publish' }, (root) =>
+    traceGateway({ ...gateway, createDiscussion: async () => 'd9' }, root).gateway.createDiscussion(
+      { file: 'a.ts', line: 3 },
+      'Body.',
+    ),
+  );
+  const span = memory.getSpans().find((item) => item.name === 'picr.publish.create_discussion');
+  assert.equal(created, 'd9');
+  assert.equal(span!.attributes['picr.discussion_id'], 'd9');
+});
+
+test('the span of a created discussion has no discussion ID when the host gave none', async () => {
+  const [span] = await spansOf((traced) => traced.createDiscussion({ file: 'a.ts', line: 3 }, 'Body.'));
+  assert.equal('picr.discussion_id' in span!.attributes, false);
 });

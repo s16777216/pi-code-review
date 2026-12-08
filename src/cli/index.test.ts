@@ -48,8 +48,9 @@ class FakeMergeRequest implements ChangeRequest<unknown>, DiscussionGateway {
     return this.existing;
   }
 
-  async createDiscussion(position: Position, body: string): Promise<void> {
+  async createDiscussion(position: Position, body: string): Promise<string | null> {
     this.discussions.push({ body, position });
+    return null;
   }
 
   async reply(discussionId: string): Promise<void> {
