@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.5](https://github.com/s16777216/pi-code-review/compare/v0.4.4...v0.4.5) (2026-12-08)
+
+### Features
+
+* hold back findings that the verifier did not confirm ([584e1c3](https://github.com/s16777216/pi-code-review/commit/584e1c3b1b0caf3215f311c051630ca1f9aab875))
+* **publish:** record the new discussion ID on the create_discussion span ([947d168](https://github.com/s16777216/pi-code-review/commit/947d1689f65f6321100eab0f6b22c3a7b6ba7fb7))
+
 ## [0.4.4](https://github.com/s16777216/pi-code-review/compare/v0.4.3...v0.4.4) (2026-12-07)
 
 ### Bug Fixes
