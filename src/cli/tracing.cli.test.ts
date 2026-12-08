@@ -86,7 +86,7 @@ test('logEventAttributes keeps the level, the message, and each field', () => {
 function emptyGateway(): DiscussionGateway {
   return {
     list: async () => [],
-    createDiscussion: async () => {},
+    createDiscussion: async () => null,
     reply: async () => {},
     setResolved: async () => {},
     createNote: async () => {},

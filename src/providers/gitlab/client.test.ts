@@ -787,3 +787,39 @@ test('GitLabClient encodes a project ID that is a path', async () => {
     restore();
   }
 });
+
+test('createDiscussion returns the ID of the new discussion', async () => {
+  const { restore } = mockFetch(() => new Response(JSON.stringify({ id: 'abc123', notes: [] }), { status: 201 }));
+  try {
+    const client = await GitLabClient.create({
+      apiUrl: 'https://gitlab.example.com/api/v4',
+      projectId: '1',
+      token: 'tok',
+    });
+    const position = { baseSha: 'b', startSha: 's', headSha: 'h', oldPath: 'a.ts', newPath: 'a.ts', newLine: 7 };
+    assert.equal(await client.createDiscussion('5', 'Body.', position), 'abc123');
+  } finally {
+    restore();
+  }
+});
+
+test('createDiscussion returns null, and does not throw, when the answer has no ID', async () => {
+  const position = { baseSha: 'b', startSha: 's', headSha: 'h', oldPath: 'a.ts', newPath: 'a.ts', newLine: 7 };
+  for (const answer of [
+    () => new Response(null, { status: 201 }),
+    () => new Response('not json', { status: 201 }),
+    () => new Response('{}', { status: 201 }),
+  ]) {
+    const { restore } = mockFetch(answer);
+    try {
+      const client = await GitLabClient.create({
+        apiUrl: 'https://gitlab.example.com/api/v4',
+        projectId: '1',
+        token: 'tok',
+      });
+      assert.equal(await client.createDiscussion('5', 'Body.', position), null);
+    } finally {
+      restore();
+    }
+  }
+});

@@ -142,7 +142,8 @@ function lineRangeEnd(path: string, end: DiscussionLineRangeEnd): Record<string,
 /** The write side of the GitLab API, kept separate from `MergeRequestProvider`
  * (read-only) since only the sink adapter needs it. */
 export interface MergeRequestWriter {
-  createDiscussion(mergeRequestIid: string, body: string, position: DiscussionPosition): Promise<void>;
+  /** Returns the ID of the new discussion, or `null` when the answer has none. */
+  createDiscussion(mergeRequestIid: string, body: string, position: DiscussionPosition): Promise<string | null>;
   /** The sink reads the existing discussions to decide what to post. */
   listDiscussions(mergeRequestIid: string): Promise<GitLabDiscussion[]>;
   addDiscussionNote(mergeRequestIid: string, discussionId: string, body: string): Promise<void>;
@@ -407,7 +408,7 @@ export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
     return discussions;
   }
 
-  async createDiscussion(mergeRequestIid: string, body: string, position: DiscussionPosition): Promise<void> {
+  async createDiscussion(mergeRequestIid: string, body: string, position: DiscussionPosition): Promise<string | null> {
     const response = await this.request(`/merge_requests/${mergeRequestIid}/discussions`, undefined, {
       method: 'POST',
       body: JSON.stringify({
@@ -437,6 +438,13 @@ export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
         `Failed to create discussion on merge request ${mergeRequestIid}: ${response.status} ${response.statusText}`,
         response.status,
       );
+    }
+    // The discussion exists now. An answer without an ID is not an error (`record-created-discussion-id` design, Decision 2).
+    try {
+      const created = (await response.json()) as { id?: unknown };
+      return typeof created.id === 'string' && created.id !== '' ? created.id : null;
+    } catch {
+      return null;
     }
   }
 

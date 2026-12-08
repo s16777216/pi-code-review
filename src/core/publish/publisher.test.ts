@@ -47,11 +47,12 @@ class FakeGateway implements DiscussionGateway {
     this.updatedNotes.push({ noteId, body });
   }
 
-  async createDiscussion(position: Position, body: string): Promise<void> {
+  async createDiscussion(position: Position, body: string): Promise<string | null> {
     this.calls.push({ body, position });
     if (this.failFor?.(position)) {
       throw new Error('simulated GitLab API failure');
     }
+    return null;
   }
 }
 
