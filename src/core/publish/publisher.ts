@@ -16,6 +16,20 @@ import { MARKER } from './marker.ts';
 import { formatStatusBody, hasStatusToReport, isCleanRun, tooLargePaths, type ReviewStatus } from './status.ts';
 import { builtinTemplates, fillTemplate, type CommentTemplates } from './template.ts';
 
+/** Splits the findings into the ones that `publish` handles and the ones it holds back:
+ * a finding that the verifier did not confirm (the verdict `uncertain` or `unverified`).
+ * A finding with no verdict, from an older findings file, is not held back
+ * (`hold-back-unconfirmed-findings` design, Decision 4). */
+export function splitHeldBack(findings: readonly Finding[]): { publishable: Finding[]; heldBack: Finding[] } {
+  const publishable: Finding[] = [];
+  const heldBack: Finding[] = [];
+  for (const finding of findings) {
+    if (finding.verdict === 'uncertain' || finding.verdict === 'unverified') heldBack.push(finding);
+    else publishable.push(finding);
+  }
+  return { publishable, heldBack };
+}
+
 export interface PublisherOptions {
   /** The text of a finding and of a resolved reply. Defaults to the built-in
    * templates, which give the text from before templates existed. */

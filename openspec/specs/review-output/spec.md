@@ -5,7 +5,7 @@ The GitLab sink adapter for the `ReviewEngine`. Publishes the engine's findings 
 ## Requirements
 
 ### Requirement: Publish findings as inline merge request comments
-The system SHALL create one GitLab merge request discussion per valid finding, at the finding's file and line, except in the cases below. For a finding with an end line, the discussion SHALL cover the range from the line to the end line, and its position SHALL be on the end line. The system SHALL create a range discussion also when lines of the range are not in the diff. A finding whose `relatesTo` names an open discussion MUST NOT create a discussion. A finding whose `relatesTo` names a resolved discussion that this tool resolved SHALL become a reply in that discussion, and the system SHALL reopen it. This tool resolved a discussion when the account that resolved it wrote a note with the marker of this tool in that discussion. A finding whose `relatesTo` names a resolved discussion that this tool did not resolve MUST NOT create a discussion or a reply, and the system MUST NOT reopen that discussion. A finding with no `relatesTo` SHALL be handled in the same way when a discussion from this tool has the same anchor. A finding that the system does not publish SHALL still count for the pass/fail result.
+The system SHALL create one GitLab merge request discussion per valid finding, at the finding's file and line, except in the cases below. For a finding with an end line, the discussion SHALL cover the range from the line to the end line, and its position SHALL be on the end line. The system SHALL create a range discussion also when lines of the range are not in the diff. A finding whose `relatesTo` names an open discussion MUST NOT create a discussion. A finding whose `relatesTo` names a resolved discussion that this tool resolved SHALL become a reply in that discussion, and the system SHALL reopen it. This tool resolved a discussion when the account that resolved it wrote a note with the marker of this tool in that discussion. A finding whose `relatesTo` names a resolved discussion that this tool did not resolve MUST NOT create a discussion or a reply, and the system MUST NOT reopen that discussion. A finding with no `relatesTo` SHALL be handled in the same way when a discussion from this tool has the same anchor. A finding that the system skips because of an existing discussion SHALL still count for the pass/fail result. The system SHALL hold back a finding whose `verdict` is `uncertain` or `unverified`: the system MUST NOT create a discussion or a reply for it, and it MUST NOT count for the pass/fail result. A finding that has no `verdict` MUST NOT be held back.
 
 #### Scenario: Valid finding becomes an inline comment
 - **WHEN** the system has a valid finding for a changed file and line
@@ -74,6 +74,30 @@ The system SHALL create one GitLab merge request discussion per valid finding, a
 #### Scenario: Existing discussions cannot be read
 - **WHEN** the GitLab API returns an error for the request that lists the discussions
 - **THEN** the system writes one `warn` log line and creates a new discussion for every finding
+
+#### Scenario: An uncertain finding is held back
+- **WHEN** a finding has the verdict `uncertain` and no existing discussion covers it
+- **THEN** the system does not create a discussion for it
+
+#### Scenario: A finding that was not verified is held back
+- **WHEN** a finding has the verdict `unverified`
+- **THEN** the system does not create a discussion for it
+
+#### Scenario: A held back finding does not reopen a discussion
+- **WHEN** a finding has the verdict `uncertain`, and its `relatesTo` names a resolved discussion that this tool resolved
+- **THEN** the system adds no reply to that discussion and does not reopen it
+
+#### Scenario: A held back finding does not fail the run
+- **WHEN** the only finding has the severity `high` and the verdict `uncertain`, and the threshold is `high`
+- **THEN** `publish` reports a passing outcome
+
+#### Scenario: A finding that has no verdict is not held back
+- **WHEN** a finding from an older findings file has no `verdict`
+- **THEN** the system publishes it as before
+
+#### Scenario: A confirmed finding is published
+- **WHEN** a finding has the verdict `confirmed`
+- **THEN** the system publishes it as before
 
 ### Requirement: Find the account that resolved a discussion
 The system SHALL take the account that resolved a discussion from the earliest resolvable note of the discussion that names a resolver. The system MUST NOT take it from a later note. GitLab marks a note that is posted in a resolved discussion as resolved by the account that posts it, so a later note can name an account that did not resolve the discussion. A discussion that is not resolved SHALL have no resolver.

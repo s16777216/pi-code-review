@@ -4,7 +4,7 @@ import type { Finding } from '../types.ts';
 import type { DiscussionGateway } from '../ports.ts';
 import type { HostDiscussion } from './discussion.ts';
 import { UNREVIEWED_MARKER } from './marker.ts';
-import { Publisher } from './publisher.ts';
+import { Publisher, splitHeldBack } from './publisher.ts';
 
 type Position = { file: string; line: number; endLine?: number };
 
@@ -1060,5 +1060,27 @@ test('publish fills the raised-severity template', async () => {
   assert.equal(
     writer.replies[0]!.body,
     `<!-- pi-code-review anchor=${ANCHOR} severity=high -->\nmedium -> high: Bug A.`,
+  );
+});
+
+test('splitHeldBack holds back the verdicts uncertain and unverified, and keeps the order of the rest', () => {
+  const base = { file: 'a.ts', severity: 'high' as const };
+  const findings: Finding[] = [
+    { ...base, line: 1, summary: 'confirmed', verdict: 'confirmed' },
+    { ...base, line: 2, summary: 'uncertain', verdict: 'uncertain' },
+    { ...base, line: 3, summary: 'no verdict' },
+    { ...base, line: 4, summary: 'unverified', verdict: 'unverified' },
+    { ...base, line: 5, summary: 'confirmed again', verdict: 'confirmed' },
+  ];
+
+  const { publishable, heldBack } = splitHeldBack(findings);
+
+  assert.deepEqual(
+    publishable.map((finding) => finding.summary),
+    ['confirmed', 'no verdict', 'confirmed again'],
+  );
+  assert.deepEqual(
+    heldBack.map((finding) => finding.summary),
+    ['uncertain', 'unverified'],
   );
 });
