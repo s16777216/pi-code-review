@@ -9,4 +9,4 @@
 ## 2. Check
 
 - [x] 2.1 Run `npm run build`, `npm test`, and `npm run lint`. Run Prettier on the changed files.
-- [ ] 2.2 Run `openspec-sync-specs` for `review-tracing`.
+- [x] 2.2 Run `openspec-sync-specs` for `review-tracing`.
