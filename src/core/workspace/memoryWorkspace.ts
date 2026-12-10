@@ -1,4 +1,5 @@
 import type { CodeWorkspace, GrepLine, GrepOptions, WorkspaceError } from '../types.ts';
+import { expandBraces } from './gitWorkspace.ts';
 
 /** How a test gives the files: a map of path to text, or one function that
  * answers a `read` (the old `getFileContent` form). */
@@ -74,8 +75,8 @@ export function memoryWorkspace(files: MemoryFiles = {}): CodeWorkspace {
       return { lines, truncated };
     },
     async find({ pattern, directory, limit }) {
-      const matcher = globToRegExp(pattern);
-      const found = paths().filter((path) => inside(path, directory) && matcher.test(path));
+      const matchers = (expandBraces(pattern) ?? []).map(globToRegExp);
+      const found = paths().filter((path) => inside(path, directory) && matchers.some((matcher) => matcher.test(path)));
       return { paths: found.slice(0, limit), truncated: found.length > limit };
     },
     async ls(directory, limit) {

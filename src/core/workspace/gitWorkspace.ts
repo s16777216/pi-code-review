@@ -83,6 +83,25 @@ interface GitResult {
 
 /** The code of a change at its head commit, in a temporary directory made by
  * `git` (`clone-source-for-review` design, Decisions 1 to 7). */
+/** The largest number of patterns that the braces of one pattern can give. */
+const MAX_BRACE_PATTERNS = 100;
+
+/** The patterns that `{a,b}` groups stand for, or `undefined` when there are
+ * more than the limit. A group with no comma stays as it is. */
+export function expandBraces(pattern: string): string[] | undefined {
+  const group = /\{([^{}]*,[^{}]*)\}/.exec(pattern);
+  if (group === null) return [pattern];
+  const head = pattern.slice(0, group.index);
+  const tail = pattern.slice(group.index + group[0].length);
+  const patterns: string[] = [];
+  for (const choice of (group[1] as string).split(',')) {
+    const expanded = expandBraces(`${head}${choice}${tail}`);
+    if (expanded === undefined || patterns.length + expanded.length > MAX_BRACE_PATTERNS) return undefined;
+    patterns.push(...expanded);
+  }
+  return patterns;
+}
+
 export class GitWorkspace implements CodeWorkspace {
   private readonly options: GitWorkspaceOptions;
   private readonly logger: Logger;
@@ -373,10 +392,14 @@ export class GitWorkspace implements CodeWorkspace {
   }): Promise<{ paths: string[]; truncated: boolean } | WorkspaceError> {
     const root = this.root;
     if (root === undefined) return { error: 'The code is not ready.' };
+    // `git` reads braces as plain text, so each choice is one pathspec. The
+    // check runs on each choice: `{..,src}` hides a `..` from a check before it.
+    const patterns = expandBraces(options.pattern);
+    if (patterns === undefined) return { error: 'The pattern has too many brace choices. Use fewer.' };
     if (
-      options.pattern.includes('\0') ||
-      isAbsolute(options.pattern) ||
-      options.pattern.split(/[\\/]+/).includes('..')
+      patterns.some(
+        (pattern) => pattern.includes('\0') || isAbsolute(pattern) || /(^|[\\/])\.\.([\\/]|$)/.test(pattern),
+      )
     ) {
       return { error: 'The pattern must be a relative glob without "..".' };
     }
@@ -384,16 +407,18 @@ export class GitWorkspace implements CodeWorkspace {
     if (options.directory !== undefined && options.directory !== '' && options.directory !== '.') {
       const target = await this.resolve(options.directory);
       if ('error' in target) return target;
-      prefix = `${target.relative}/`;
+      // The name of a directory is text, not a glob. A one-character set escapes
+      // without a backslash, which `git` on Windows reads as a separator.
+      prefix = `${target.relative.replace(/[*?[]/g, '[$&]')}/`;
     }
+    // A `[id]` in a pattern is a character set for `git`, and also the name of a
+    // route directory in some frameworks. The search takes both meanings.
+    const pathspecs = patterns
+      .flatMap((pattern) => (pattern.includes('[') ? [pattern, pattern.replace(/\[/g, '[[]')] : [pattern]))
+      .map((pattern) => `:(glob)${prefix}${pattern.replace(/^\.\//, '')}`);
     let result: GitResult;
     try {
-      result = await this.git(
-        ['ls-files', '-z', '--', `:(glob)${prefix}${options.pattern.replace(/^\.\//, '')}`],
-        root,
-        SEARCH_TIMEOUT_MS,
-        SEARCH_MAX_BUFFER,
-      );
+      result = await this.git(['ls-files', '-z', '--', ...pathspecs], root, SEARCH_TIMEOUT_MS, SEARCH_MAX_BUFFER);
     } catch (error) {
       return { error: `The search failed: ${errorMessage(error)}.` };
     }

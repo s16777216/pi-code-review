@@ -42,6 +42,7 @@ before(() => {
   mkdirSync(origin);
   git(origin, 'init', '-q');
   put(origin, 'a.ts', 'export const a = 1;\nparseDiff(a);\n');
+  put(origin, 'pages/[id]/view.vue', 'view\n');
   put(origin, 'src/b.ts', 'import { a } from "../a.ts";\nparseDiff(a);\n');
   put(origin, 'src/b.test.ts', 'test\n');
   put(origin, 'docs/readme.md', '# readme --help\n');
@@ -292,10 +293,36 @@ test('find lists the tracked files that match a glob, without secret files', asy
   await space.close();
 });
 
+test('find expands the braces of a pattern', async () => {
+  const space = await opened();
+  assert.deepEqual(await space.find({ pattern: 'src/{b,b.test}.{ts,vue}', limit: 100 }), {
+    paths: ['src/b.test.ts', 'src/b.ts'],
+    truncated: false,
+  });
+  await space.close();
+});
+
+test('find refuses a brace pattern that leaves the repository', async () => {
+  const space = await opened();
+  for (const pattern of ['{..,src}/*.ts', '{/etc,src}/*']) {
+    const result = await space.find({ pattern, limit: 100 });
+    assert.equal('error' in result, true, pattern);
+  }
+  await space.close();
+});
+
+test('find reads the brackets of a directory name as they are', async () => {
+  const space = await opened();
+  const expected = { paths: ['pages/[id]/view.vue'], truncated: false };
+  assert.deepEqual(await space.find({ pattern: '*.vue', directory: 'pages/[id]', limit: 100 }), expected);
+  assert.deepEqual(await space.find({ pattern: 'pages/[id]/*.vue', limit: 100 }), expected);
+  await space.close();
+});
+
 test('ls lists the root without .git and without secret files', async () => {
   const space = await opened();
   const result = (await space.ls(undefined, 100)) as { entries: string[] };
-  assert.deepEqual(result.entries, ['a.ts', 'big.txt', 'config/', 'docs/', 'src/']);
+  assert.deepEqual(result.entries, ['a.ts', 'big.txt', 'config/', 'docs/', 'pages/', 'src/']);
   assert.deepEqual(((await space.ls('src', 100)) as { entries: string[] }).entries, ['b.test.ts', 'b.ts']);
   assert.equal('error' in (await space.ls('../', 100)), true);
   await space.close();
