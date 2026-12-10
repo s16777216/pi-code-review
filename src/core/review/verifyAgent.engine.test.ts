@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
@@ -66,9 +67,9 @@ function contextFor(paths: string[], discussions: ReviewDiscussion[]): ReviewCon
       hunks: ['@@ -0,0 +1,3 @@', '+one', '+two', '+three'].join('\n'),
     })),
     listDiscussions: async () => discussions,
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return 'one\ntwo\nthree';
-    },
+    }),
   };
 }
 
@@ -294,10 +295,10 @@ test('the verify agent resolves a discussion whose anchored line is still in the
   const { logger, warnings } = recordingLogger();
   let reads = 0;
   const context = contextFor(['a.ts'], [discussion('d1', 'a.ts', 'two')]);
-  context.getFileContent = async () => {
+  context.workspace = memoryWorkspace(async () => {
     reads += 1;
     return 'one\ntwo';
-  };
+  });
 
   // The anchored line "two" is still in the file, and no rule of the code rejects the resolve.
   const result = await engineFor(faux, { logger }).review(context);

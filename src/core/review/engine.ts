@@ -5,7 +5,8 @@ import type { TelemetrySpan } from '@earendil-works/pi-telemetry';
 import { silentLogger, type Logger } from '../../logger.ts';
 import { errorMessage } from '../errorMessage.ts';
 import type { Finding, ResolvedDiscussion, ReviewContext, ReviewResult, ReviewWarning } from '../types.ts';
-import { createGetFileContentTool, createSubmitReviewTool } from './agent.ts';
+import { createCodeTools } from '../workspace/codeTools.ts';
+import { createSubmitReviewTool } from './agent.ts';
 import { MAX_BATCHES, planBatches, type BatchItem } from './batch.ts';
 import { ChangeSet } from './changedFile.ts';
 import { deriveConfidence } from './confidence.ts';
@@ -325,7 +326,7 @@ export class AgentReviewEngine implements ReviewEngine {
       initialState: {
         systemPrompt: buildSystemPrompt(language, scope, instructions, focus),
         model,
-        tools: traceTools([createGetFileContentTool(context), createSubmitReviewTool(onSubmit, logger)], span),
+        tools: traceTools([...createCodeTools(context.workspace), createSubmitReviewTool(onSubmit, logger)], span),
       },
     });
   }
@@ -525,7 +526,7 @@ export class AgentReviewEngine implements ReviewEngine {
           systemPrompt: buildVerifySystemPrompt(instructions),
           model: runModel,
           tools: traceTools(
-            [createGetFileContentTool(context), createSubmitVerdictsTool(group.findings.length, onSubmit, logger)],
+            [...createCodeTools(context.workspace), createSubmitVerdictsTool(group.findings.length, onSubmit, logger)],
             span,
           ),
         },
@@ -695,7 +696,10 @@ export class AgentReviewEngine implements ReviewEngine {
           systemPrompt: buildJudgeSystemPrompt(instructions),
           model: runModel,
           tools: traceTools(
-            [createGetFileContentTool(context), createSubmitJudgmentsTool(group.discussions.length, onSubmit, logger)],
+            [
+              ...createCodeTools(context.workspace),
+              createSubmitJudgmentsTool(group.discussions.length, onSubmit, logger),
+            ],
             span,
           ),
         },
@@ -816,7 +820,7 @@ export class AgentReviewEngine implements ReviewEngine {
           systemPrompt: buildVerifyAgentSystemPrompt(instructions),
           model: runModel,
           tools: traceTools(
-            [createGetFileContentTool(context), createSubmitDecisionsTool(shape, onSubmit, logger)],
+            [...createCodeTools(context.workspace), createSubmitDecisionsTool(shape, onSubmit, logger)],
             span,
           ),
         },

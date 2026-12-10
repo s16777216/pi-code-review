@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
@@ -28,7 +29,7 @@ function withoutAnchors(findings: Finding[]): Omit<Finding, 'anchor'>[] {
 }
 
 /** A `submit_review` tool call with the given findings and declarations,
- * matching the existing two-step `get_file_content` pattern: the agent's
+ * matching the existing two-step `read` pattern: the agent's
  * accepted submission ends the run with no further model call. */
 function submitReview(findings: Record<string, unknown>[] = [], resolved: Record<string, unknown>[] = []) {
   return fauxAssistantMessage([fauxToolCall('submit_review', { findings, resolved } as never)], {
@@ -39,7 +40,7 @@ function submitReview(findings: Record<string, unknown>[] = [], resolved: Record
 test('AgentReviewEngine reviews a hand-built ReviewContext with no GitLab API involved', async () => {
   const faux = fauxProvider();
   logicOnly(faux, [
-    fauxAssistantMessage([fauxToolCall('get_file_content', { path: 'a.ts' })], { stopReason: 'toolUse' }),
+    fauxAssistantMessage([fauxToolCall('read', { path: 'a.ts' })], { stopReason: 'toolUse' }),
     submitReview([{ file: 'a.ts', line: 2, severity: 'high', summary: 'Off-by-one bug introduced by the diff.' }]),
   ]);
 
@@ -60,10 +61,10 @@ test('AgentReviewEngine reviews a hand-built ReviewContext with no GitLab API in
       },
     ],
     listDiscussions: async () => [],
-    async getFileContent(path) {
+    workspace: memoryWorkspace(async (path) => {
       fileContentRequested = path;
       return 'for (let i = 0; i < n; i++) {\n  doSomething();\n}\n';
-    },
+    }),
   };
 
   const engine = new AgentReviewEngine({ provider: faux.provider, model: faux.getModel(), apiKey: 'test-key' });
@@ -95,9 +96,9 @@ test('AgentReviewEngine logs the prompt and the final assistant message, and nev
     description: '',
     changedFiles: [{ oldPath: 'a.ts', newPath: 'a.ts', hunks: '@@ -1,1 +1,1 @@\n-old\n+new' }],
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return { error: 'not used' };
-    },
+    }),
   };
 
   const debugCalls: unknown[] = [];
@@ -135,9 +136,9 @@ test('AgentReviewEngine drops a finding whose line is not in the diff', async ()
     description: '',
     changedFiles: [{ oldPath: 'a.ts', newPath: 'a.ts', hunks: '@@ -1,1 +1,1 @@\n-old\n+new' }],
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return { error: 'not used' };
-    },
+    }),
   };
 
   const engine = new AgentReviewEngine({ provider: faux.provider, model: faux.getModel(), apiKey: 'test-key' });
@@ -165,9 +166,9 @@ function smallContext(): ReviewContext {
     description: '',
     changedFiles: [{ oldPath: 'a.ts', newPath: 'a.ts', hunks: '@@ -1,1 +1,1 @@\n-old\n+new' }],
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return { error: 'not used' };
-    },
+    }),
   };
 }
 
@@ -342,7 +343,7 @@ test('a review agent run has the file-content tool and the submit_review tool on
   await engine.review(smallContext());
 
   assert.equal(seen.length, 1);
-  assert.match(seen[0]!, /get_file_content/);
+  assert.match(seen[0]!, /read/);
   assert.match(seen[0]!, /submit_review/);
   assert.doesNotMatch(seen[0]!, /list_discussions/);
 });
@@ -452,10 +453,10 @@ async function reviewWithDeclaration(options: {
     context.changedFiles = [{ oldPath: 'a.ts', newPath: 'a.ts', hunks: '@@ -1,1 +0,0 @@\n-old', deleted: true }];
   }
   context.listDiscussions = async () => (options.discussion ? [options.discussion] : []);
-  context.getFileContent = async () => {
+  context.workspace = memoryWorkspace(async () => {
     reads += 1;
     return options.fileContent ?? 'for (i = 0; i < n; i++)\n  work();\n';
-  };
+  });
   const { logger, warnings } = recordingLogger();
   const engine = new AgentReviewEngine({ provider: faux.provider, model: faux.getModel(), apiKey: 'test-key', logger });
 
@@ -518,10 +519,10 @@ test('AgentReviewEngine reads no file to check the resolves of several fixed jud
     ownDiscussion(),
     ownDiscussion({ id: 'd2', anchor: computeAnchor('a.ts', 'other();') }),
   ];
-  context.getFileContent = async () => {
+  context.workspace = memoryWorkspace(async () => {
     reads += 1;
     return 'unrelated();\n';
-  };
+  });
   const engine = new AgentReviewEngine({ provider: faux.provider, model: faux.getModel(), apiKey: 'test-key' });
 
   const { resolved } = await engine.review(context);
@@ -537,7 +538,7 @@ test('buildSystemPrompt adds the batch paragraph only in batch mode, before the 
 
   assert.ok(prompt.startsWith(SYSTEM_PROMPT));
   assert.match(prompt, /split into 3 parts, and you review part 2/);
-  assert.match(prompt, /get_file_content/);
+  assert.match(prompt, /read/);
   assert.ok(prompt.indexOf('split into 3 parts') < prompt.indexOf('Write every "summary" in zh-TW'));
   assert.doesNotMatch(buildSystemPrompt('zh-TW'), /split into/);
 });
@@ -555,9 +556,9 @@ function bigContext(count: number, overrides: Partial<ReviewContext> = {}): Revi
     description: '',
     changedFiles: Array.from({ length: count }, (_, i) => bigFile(`f${i + 1}.ts`)),
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return '';
-    },
+    }),
     ...overrides,
   };
 }

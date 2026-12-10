@@ -67,13 +67,63 @@ export interface ReviewDiscussion {
   notes: ReviewDiscussionNote[];
 }
 
+/** A tool result that failed: the text goes back to the agent. */
+export interface WorkspaceError {
+  error: string;
+}
+
+/** One line of a `grep` result. A context line has `match: false`. */
+export interface GrepLine {
+  path: string;
+  line: number;
+  text: string;
+  match: boolean;
+}
+
+export interface GrepOptions {
+  pattern: string;
+  /** A file or a directory to search in. All tracked files when absent. */
+  path?: string;
+  ignoreCase?: boolean;
+  /** Search for the text as it is, not as a regular expression. */
+  literal?: boolean;
+  /** The number of lines before and after a match. */
+  context?: number;
+  /** The most matching lines that the caller wants. */
+  limit: number;
+}
+
+/** The code of the change at its head commit, as the four read-only code
+ * tools see it (`clone-source-for-review` design, Decision 4). An
+ * implementation owns the sandbox: no path outside the code, no `.git`, and no
+ * file with a secret name. The tools own the format and the limits. */
+export interface CodeWorkspace {
+  /** The commit that the code is at. */
+  readonly headSha: string;
+  /** Makes the code ready. Throws when it cannot. Does nothing the second time. */
+  open(): Promise<void>;
+  /** Deletes what `open` made. Does nothing when nothing is open. */
+  close(): Promise<void>;
+  /** The whole text of one file. */
+  read(path: string): Promise<string | WorkspaceError>;
+  grep(options: GrepOptions): Promise<{ lines: GrepLine[]; truncated: boolean } | WorkspaceError>;
+  /** The tracked files that match a glob, inside `directory` when it is set. */
+  find(options: {
+    pattern: string;
+    directory?: string;
+    limit: number;
+  }): Promise<{ paths: string[]; truncated: boolean } | WorkspaceError>;
+  /** The entries of one directory, sorted by name. A directory name ends with `/`. */
+  ls(directory: string | undefined, limit: number): Promise<{ entries: string[]; truncated: boolean } | WorkspaceError>;
+}
+
 /** The engine's input. Platform-agnostic: nothing here names GitLab, GitHub,
  * or any other host. */
 export interface ReviewContext {
   title: string;
   description: string;
   changedFiles: ChangedFileDiff[];
-  getFileContent(path: string): Promise<string | { error: string }>;
+  workspace: CodeWorkspace;
   /** The change's existing discussions. Fetched at most once per review. */
   listDiscussions(): Promise<ReviewDiscussion[] | { error: string }>;
 }

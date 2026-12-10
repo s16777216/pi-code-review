@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../core/workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxProvider } from '@earendil-works/pi-ai';
@@ -26,7 +27,7 @@ const changeRequest: ChangeRequest<unknown> = {
         title: 'Change',
         description: '',
         changedFiles: [{ oldPath: 'a.ts', newPath: 'a.ts', hunks: '@@ -0,0 +1,1 @@\n+one' }],
-        getFileContent: async () => 'one',
+        workspace: memoryWorkspace(async () => 'one'),
         listDiscussions: async () => [],
       },
       snapshot: SNAPSHOT,

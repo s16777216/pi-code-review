@@ -52,7 +52,7 @@ function resultText(content: readonly { type: string; text?: string }[]): string
 }
 
 /** The same tools, each call in a `picr.tool_call` span under `parent`. The
- * span holds the tool name, the path of `get_file_content`, and the result.
+ * span holds the tool name, the path of `read`, and the result.
  * A result with `isError` gives the status `error` with the result text. */
 // Each tool has its own parameter schema, as in the `tools` list of `pi-agent-core`.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

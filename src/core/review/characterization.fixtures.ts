@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import type { ChangedFileDiff, ReviewContext, ReviewDiscussion } from '../types.ts';
 
 /** A change that exercises every case the prompts and checks handle: a
@@ -65,6 +66,6 @@ export function fixtureContext(): ReviewContext {
     description: 'Pins the prompts.',
     changedFiles: fixtureFiles(),
     listDiscussions: async () => fixtureDiscussions(),
-    getFileContent: async (path) => `// content of ${path}\nconst n = 2;\n`,
+    workspace: memoryWorkspace(async (path) => `// content of ${path}\nconst n = 2;\n`),
   };
 }

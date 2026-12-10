@@ -59,7 +59,7 @@ export class Batch implements RunScope {
   ) {}
 
   systemPromptParagraph(): string {
-    return `This change is too large for one review, so it is split into ${this.count} parts, and you review part ${this.index}. The prompt lists every changed file, but shows only the diffs of this part. Report only problems on the numbered lines of this part's diffs. When you need code from another part, read it with get_file_content.`;
+    return `This change is too large for one review, so it is split into ${this.count} parts, and you review part ${this.index}. The prompt lists every changed file, but shows only the diffs of this part. Report only problems on the numbered lines of this part's diffs. When you need code from another part, read it with the read tool.`;
   }
 
   prompt(context: ReviewContext, changes: ChangeSet): string {

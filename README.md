@@ -44,6 +44,7 @@ Most people run only step 1 locally, to see what the AI finds. Step 2 posts comm
 ## Requirements and installation
 
 - Node.js 22.19 or later.
+- `git`, for `review` only. `review` makes a shallow copy of the head commit of the merge request in a temporary directory, and the agents read and search the code there with the tools `read`, `grep`, `find`, and `ls`. The copy uses the same token and the same read access as the API calls, and `review` deletes the copy when it ends. `review` stops with an error when `git` is not installed, when the token cannot read the repository, or when the merge request has no head ref. The image `node:22` has `git`. Smaller images, such as `alpine` and `slim`, can lack it.
 - A GitLab merge request, and a personal or project access token with the `api` scope and at least Developer access. The tool always uses `PRIVATE-TOKEN`, never `CI_JOB_TOKEN`. See [Auth](#auth).
 - An OpenAI-compatible API endpoint and key. Only `review` needs them.
 

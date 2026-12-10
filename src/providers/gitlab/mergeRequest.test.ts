@@ -1,12 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type {
-  DiscussionPosition,
-  FileContentResult,
-  GitLabChangedFile,
-  GitLabDiscussion,
-  MergeRequestMetadata,
-} from './client.ts';
+import type { DiscussionPosition, GitLabChangedFile, GitLabDiscussion, MergeRequestMetadata } from './client.ts';
+import type { CodeWorkspace } from '../../core/types.ts';
+import { memoryWorkspace } from '../../core/workspace/memoryWorkspace.ts';
 import { GitLabMergeRequest, type GitLabApi } from './mergeRequest.ts';
 
 const REFS = { baseSha: 'base', startSha: 'start', headSha: 'head' };
@@ -27,7 +23,7 @@ class FakeWriter implements GitLabApi {
   async getMergeRequestDiff(): Promise<GitLabChangedFile[]> {
     return this.diff;
   }
-  async getFileContent(): Promise<FileContentResult> {
+  codeWorkspace(): CodeWorkspace {
     throw new Error('not used');
   }
   async createDiscussion(iid: string, body: string, position: DiscussionPosition): Promise<string | null> {
@@ -153,7 +149,7 @@ class FakeGitLabApi implements GitLabApi {
   constructor(
     private readonly metadata: MergeRequestMetadata,
     private readonly diff: GitLabChangedFile[],
-    private readonly files: Record<string, FileContentResult>,
+    private readonly files: Record<string, string>,
   ) {}
 
   async getMergeRequest(mergeRequestIid: string): Promise<MergeRequestMetadata> {
@@ -166,9 +162,9 @@ class FakeGitLabApi implements GitLabApi {
     return this.diff;
   }
 
-  async getFileContent(path: string, ref: string): Promise<FileContentResult> {
-    this.calls.push({ method: 'getFileContent', args: [path, ref] });
-    return this.files[path] ?? { error: `no fixture for ${path}` };
+  codeWorkspace(mergeRequestIid: string, expectedSha: string): CodeWorkspace {
+    this.calls.push({ method: 'codeWorkspace', args: [mergeRequestIid, expectedSha] });
+    return memoryWorkspace(this.files);
   }
 
   async listDiscussions(mergeRequestIid: string): Promise<GitLabDiscussion[]> {
@@ -194,7 +190,7 @@ test('load builds a ReviewContext from the merge request metadata and diff', asy
       diffRefs: { baseSha: 'base', startSha: 'start', headSha: 'head123' },
     },
     [{ oldPath: 'a.ts', newPath: 'a.ts', diffHunks: '@@ -1,1 +1,1 @@\n-old\n+new' }],
-    { 'a.ts': { content: 'export const a = 2;' } },
+    { 'a.ts': 'export const a = 2;' },
   );
   const { context } = await new GitLabMergeRequest(fake, '5').load();
 
@@ -205,21 +201,19 @@ test('load builds a ReviewContext from the merge request metadata and diff', asy
   assert.deepEqual(fake.calls[1], { method: 'getMergeRequestDiff', args: ['5'] });
 });
 
-test("load's getFileContent reads at the merge request's head SHA", async () => {
+test("load gives a workspace for the merge request's head SHA", async () => {
   const fake = new FakeGitLabApi(
     { title: 't', description: 'd', diffRefs: { baseSha: 'base', startSha: 'start', headSha: 'head123' } },
     [],
-    { 'a.ts': { content: 'export const a = 2;' } },
+    { 'a.ts': 'export const a = 2;' },
   );
   const { context } = await new GitLabMergeRequest(fake, '5').load();
 
-  const content = await context.getFileContent('a.ts');
-
-  assert.equal(content, 'export const a = 2;');
-  assert.deepEqual(fake.calls.at(-1), { method: 'getFileContent', args: ['a.ts', 'head123'] });
+  assert.deepEqual(fake.calls.at(-1), { method: 'codeWorkspace', args: ['5', 'head123'] });
+  assert.equal(await context.workspace.read('a.ts'), 'export const a = 2;');
 });
 
-test("load's getFileContent surfaces an error object instead of throwing", async () => {
+test("load's workspace surfaces an error object for a file that is not there", async () => {
   const fake = new FakeGitLabApi(
     { title: 't', description: 'd', diffRefs: { baseSha: 'base', startSha: 'start', headSha: 'head123' } },
     [],
@@ -227,9 +221,7 @@ test("load's getFileContent surfaces an error object instead of throwing", async
   );
   const { context } = await new GitLabMergeRequest(fake, '5').load();
 
-  const result = await context.getFileContent('missing.ts');
-
-  assert.deepEqual(result, { error: 'no fixture for missing.ts' });
+  assert.deepEqual(await context.workspace.read('missing.ts'), { error: '"missing.ts" does not exist.' });
 });
 
 test('load returns the diff refs as the snapshot, and createDiscussion needs them', async () => {

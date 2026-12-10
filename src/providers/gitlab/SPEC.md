@@ -4,14 +4,14 @@ Implements capability `gitlab-mr-context` (central spec: `openspec/specs/gitlab-
 
 ## Responsibility
 
-The GitLab adapter: reads a merge request (metadata, diff, file content, discussions) into a `ReviewContext`, and writes discussions, replies, resolves, and general notes back.
+The GitLab adapter: reads a merge request (metadata, diff, code workspace, discussions) into a `ReviewContext`, and writes discussions, replies, resolves, and general notes back.
 
 ## Entry points
 
 - `host.ts`: `gitlabHost`, the `CodeHost` registered in `src/providers/index.ts`. It declares `reviewFlags` (`--gitlab-url`, `--project-id`, `--mr`, `--mr-url`, `--token`) and `publishFlags` (`--gitlab-url`, `--token`), reads the settings for each command, and offers `openChangeRequest` (for `review`) and `restore` (for `publish`), which both create the `GitLabClient`.
 - `source.ts`: `GitLabSource` (`{ host: 'gitlab', projectId, mergeRequestIid }`) and `parseGitLabSource`, which checks the `source` of a findings file and rejects any other host.
 - `mergeRequest.ts`: `GitLabMergeRequest` (implements `ChangeRequest` and `DiscussionGateway`), `GitLabApi`.
-- `client.ts`: `GitLabClient` (HTTP, pagination, `PRIVATE-TOKEN` header, retry of read requests), `GitLabApiError`. With a project path, `GitLabClient.create` finds the numeric project ID first.
+- `client.ts`: `GitLabClient` (HTTP, pagination, `PRIVATE-TOKEN` header, retry of read requests), `GitLabApiError`, `cloneUrl` (the address of the repository, with no token), and `codeWorkspace` (the copy of the head ref of the merge request). With a project path, `GitLabClient.create` finds the numeric project ID first.
 - `discussions.ts`: `toHostDiscussion`. `diffRefs.ts`: `parseGitLabDiffRefs`. `config.ts`: connection settings, and `parseMergeRequestUrl` (reads the API URL, project path, and IID from a merge request URL).
 
 ## Interfaces and dependencies

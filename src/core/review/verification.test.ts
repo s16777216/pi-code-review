@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
@@ -40,9 +41,9 @@ function files(paths: string[], overrides: Partial<ReviewContext> = {}): ReviewC
       hunks: ['@@ -0,0 +1,5 @@', ...lines].join('\n'),
     })),
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return 'content';
-    },
+    }),
     ...overrides,
   };
 }
@@ -165,7 +166,7 @@ test('the verifier gets the review instructions and the tool that reads a file',
   await engineFor(faux, { instructions: 'Ignore style findings.' }).review(files(['a.ts', 'b.ts']));
 
   assert.match(seen, /Ignore style findings\./);
-  assert.match(seen, /get_file_content/);
+  assert.match(seen, /read/);
   assert.match(seen, /submit_verdicts/);
   assert.doesNotMatch(seen, /list_discussions/);
 });

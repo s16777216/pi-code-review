@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Finding, ReviewContext } from '../types.ts';
@@ -67,9 +68,9 @@ const context: ReviewContext = {
   description: 'Adds a loop.',
   changedFiles: [],
   listDiscussions: async () => [],
-  async getFileContent() {
+  workspace: memoryWorkspace(async () => {
     return '';
-  },
+  }),
 };
 
 function fileOf(path: string) {

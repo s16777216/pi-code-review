@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
@@ -57,9 +58,9 @@ function contextFor(
       hunks: ['@@ -0,0 +1,3 @@', '+one', '+two', '+three'].join('\n'),
     })),
     listDiscussions: async () => discussions,
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return 'one\ntwo\nthree';
-    },
+    }),
     ...overrides,
   };
 }
@@ -430,7 +431,7 @@ test('the verify agent resolves each fixed judgment, with no warn line for a dis
 const evidenceContent = 'one\nreturn guard(value);\ntwo';
 
 function evidenceContext(discussions: ReviewDiscussion[]) {
-  return contextFor(['a.ts'], discussions, { getFileContent: async () => evidenceContent });
+  return contextFor(['a.ts'], discussions, { workspace: memoryWorkspace(async () => evidenceContent) });
 }
 
 test('a call of the judge with an evidence field is accepted, and the declaration resolves with no log of the line', async () => {

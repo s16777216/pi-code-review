@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ReviewContext, ReviewDiscussion } from '../types.ts';
@@ -197,9 +198,9 @@ const context: ReviewContext = {
   description: 'Adds a loop.',
   changedFiles: [],
   listDiscussions: async () => [],
-  async getFileContent() {
+  workspace: memoryWorkspace(async () => {
     return '';
-  },
+  }),
 };
 
 function fileOf(path: string, extra: { deleted?: boolean; omitted?: 'too_large' | 'generated' } = {}) {
@@ -282,14 +283,14 @@ test('the prompt says when the diff of the file is omitted and has no diff block
     discussion('d1', 'a.ts'),
   ]);
   assert.match(prompt, /diff of a\.ts is omitted/);
-  assert.match(prompt, /get_file_content/);
+  assert.match(prompt, /read/);
   assert.doesNotMatch(prompt, /```diff/);
 });
 
 test('the prompt has no diff for a file that the change does not include', () => {
   const prompt = buildJudgePrompt(context, 'a.ts', undefined, [discussion('d1', 'a.ts')]);
   assert.match(prompt, /does not include a\.ts/);
-  assert.match(prompt, /get_file_content/);
+  assert.match(prompt, /read/);
   assert.doesNotMatch(prompt, /```diff/);
 });
 

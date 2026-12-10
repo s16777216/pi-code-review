@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
@@ -56,9 +57,9 @@ function contextFor(discussions: ReviewDiscussion[] | { error: string } = []): R
       context.lists += 1;
       return discussions;
     },
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return 'one\ntwo\nthree';
-    },
+    }),
   };
   return context;
 }

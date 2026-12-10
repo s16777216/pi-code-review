@@ -57,11 +57,11 @@ Each model request of an agent run SHALL have one span under the span of its age
 - **THEN** the span of the agent run has two model request spans, each with its token counts and its stop reason
 
 ### Requirement: Trace each tool call
-Each tool call of an agent run SHALL have one span under the span of its agent run. The span SHALL hold the tool name, the file path for `get_file_content`, and whether the tool returned an error. A `submit_review` call or another submit call that the system rejects SHALL have the status `error` and the rejection message.
+Each tool call of an agent run SHALL have one span under the span of its agent run. The span SHALL hold the tool name, the file path for `read`, and whether the tool returned an error. A `submit_review` call or another submit call that the system rejects SHALL have the status `error` and the rejection message.
 
 #### Scenario: The agent reads a file
-- **WHEN** an agent run calls `get_file_content` for `src/a.ts`
-- **THEN** the trace has a tool call span with the tool name `get_file_content` and the path `src/a.ts`
+- **WHEN** an agent run calls `read` for `src/a.ts`
+- **THEN** the trace has a tool call span with the tool name `read` and the path `src/a.ts`
 
 #### Scenario: A rejected submit call
 - **WHEN** the system rejects a `submit_review` call because one finding is invalid
@@ -75,7 +75,7 @@ The trace SHALL hold the system prompt and the user prompt of each agent run, th
 - **THEN** its span holds the system prompt and the user prompt of the run
 
 #### Scenario: A long tool result
-- **WHEN** a `get_file_content` call returns a text of 150,000 characters
+- **WHEN** a tool call returns a text of 150,000 characters
 - **THEN** the tool call span holds the first 100,000 characters of the result, a mark that the text was cut, and the full length 150,000
 
 ### Requirement: Record the findings of each step
