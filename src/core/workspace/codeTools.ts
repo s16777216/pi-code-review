@@ -196,7 +196,7 @@ export function createCodeTools(workspace: CodeWorkspace): AgentTool<any>[] {
     name: 'find',
     label: 'Find files',
     description:
-      'Lists the tracked files of the repository whose path matches a glob pattern, for example "**/*.test.ts".',
+      'Lists the tracked files of the repository whose path matches a glob pattern, for example "**/*.test.ts" or "src/**/*.{ts,vue}".',
     parameters: FindParams,
     async execute(_toolCallId, params) {
       const limited = overLimit('find');
