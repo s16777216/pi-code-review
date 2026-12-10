@@ -10,7 +10,9 @@ settings that they read, and the code that they share.
 - `cli/`: the `review` and `publish` commands. See `cli/SPEC.md`.
 - `core/`: code that names no host. `core/review/` is the review
   engine and `core/publish/` is the publisher. Each has a `SPEC.md`.
-  The ports to a host are in `core/ports.ts`.
+  The ports to a host are in `core/ports.ts`. `core/workspace/` has
+  the four read-only code tools and the `git` copy that they read. It
+  has a `SPEC.md`.
 - `providers/`: one folder for each code host. See
   `providers/gitlab/SPEC.md`.
 - `template/`: the built-in comment templates. See `template/SPEC.md`.

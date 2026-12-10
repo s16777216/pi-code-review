@@ -29,7 +29,7 @@
 ## 5. Documentation
 
 - [x] 5.1 Update `README.md` and add a note for `picr-ci`: `git` is required, and the clone uses the token. Verify that the text names the cause of each stop.
-- [ ] 5.2 Run `openspec-sync-specs` for `ai-diff-review`, `gitlab-mr-context`, `review-tracing`, `source-checkout`, and `code-tools`, and the pending `SPEC.md` files.
+- [x] 5.2 Run `openspec-sync-specs` for `ai-diff-review`, `gitlab-mr-context`, `review-tracing`, `source-checkout`, and `code-tools`, and the pending `SPEC.md` files.
 
 ## 6. Check on a real merge request
 
