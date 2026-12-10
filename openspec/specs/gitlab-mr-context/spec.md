@@ -1,6 +1,6 @@
 ## Purpose
 
-The GitLab source adapter for the `ReviewEngine`. Builds a `ReviewContext` by fetching a merge request's diff, file content, and intent from the GitLab API.
+The GitLab source adapter for the `ReviewEngine`. Builds a `ReviewContext` by fetching a merge request's diff and intent from the GitLab API, and gives the agents a copy of the code at its head commit (see `source-checkout`).
 
 ## Requirements
 
@@ -33,17 +33,6 @@ The system SHALL fetch the diff for every file the merge request changes, includ
 #### Scenario: Both flags are set
 - **WHEN** GitLab returns a changed file with both `too_large: true` and `generated_file: true`
 - **THEN** the system marks that file as omitted because it is too large
-
-### Requirement: Fetch full content of a changed file on demand
-The system SHALL fetch the full content of a changed file at the head commit when the review step requests it.
-
-#### Scenario: File content fetch succeeds
-- **WHEN** the review step requests the content of a file that the merge request changed
-- **THEN** the system returns the full file content at the merge request's head commit
-
-#### Scenario: File content fetch fails
-- **WHEN** the system cannot fetch a requested file's content
-- **THEN** the system returns an error message instead of the file content, and the review step continues
 
 ### Requirement: Authenticate with a GitLab access token
 The system SHALL authenticate every GitLab API call with the `GITLAB_TOKEN` environment variable (or the `--token` CLI flag), sent in the `PRIVATE-TOKEN` request header. The system MUST NOT use GitLab CI's `CI_JOB_TOKEN`/`JOB-TOKEN` mechanism.
