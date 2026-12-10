@@ -19,5 +19,5 @@ The trace SHALL hold the system prompt and the user prompt of each agent run, th
 - **THEN** its span holds the system prompt and the user prompt of the run
 
 #### Scenario: A long tool result
-- **WHEN** a `read` call returns a text of 150,000 characters
+- **WHEN** a tool call returns a text of 150,000 characters
 - **THEN** the tool call span holds the first 100,000 characters of the result, a mark that the text was cut, and the full length 150,000

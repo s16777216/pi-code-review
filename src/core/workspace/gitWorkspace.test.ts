@@ -1,5 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
@@ -130,6 +132,35 @@ test('a failed git command shows no token', async () => {
     assert.equal(error.message.includes(TOKEN), false);
     return true;
   });
+});
+
+test('open says that git is required when the git command is not found', async () => {
+  const saved = { PATH: process.env.PATH, Path: process.env.Path };
+  process.env.PATH = sandbox;
+  if (saved.Path !== undefined) process.env.Path = sandbox;
+  try {
+    await assert.rejects(workspace().open(), /git is required/);
+  } finally {
+    process.env.PATH = saved.PATH;
+    if (saved.Path !== undefined) process.env.Path = saved.Path;
+  }
+});
+
+test('open says that the token cannot read the repository when the server refuses it', async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(401, { 'WWW-Authenticate': 'Basic realm="x"' }).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    await assert.rejects(workspace({ cloneUrl: `http://127.0.0.1:${port}/group/app.git` }).open(), (error: Error) => {
+      assert.match(error.message, /token cannot read the repository/);
+      assert.equal(error.message.includes(TOKEN), false);
+      return true;
+    });
+  } finally {
+    server.close();
+  }
 });
 
 test('read returns a file, also one that the change did not touch', async () => {

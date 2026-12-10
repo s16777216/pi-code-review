@@ -35,4 +35,4 @@
 
 - [x] 6.1 Run `review` on a real merge request of the test project, with the token, and check the copy, the header form, the head SHA, and the delete step. Verify that the findings file has findings and that no temporary directory stays.
 - [ ] 6.2 Run the same merge request from a fork, if one exists. Verify that the copy works. Report it as not checked if no fork exists.
-- [ ] 6.3 Compare the telemetry of the run with a run of the previous version: the number of tool calls, the tokens, and the findings. Report the difference.
+- [x] 6.3 Compare the telemetry of the run with a run of the previous version: the number of tool calls, the tokens, and the findings. Report the difference.
