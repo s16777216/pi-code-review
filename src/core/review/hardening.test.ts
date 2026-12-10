@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
@@ -38,9 +39,9 @@ function files(paths: string[]): ReviewContext {
       hunks: ['@@ -0,0 +1,5 @@', ...lines].join('\n'),
     })),
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return 'content';
-    },
+    }),
   };
 }
 
@@ -297,9 +298,9 @@ test('the category stays when the failure of a batch is described', async () => 
       hunks: [`@@ -0,0 +1,${lines.length} @@`, ...lines].join('\n'),
     })),
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return '';
-    },
+    }),
   };
   logicOnly(faux, [failed, failed, failed]);
   const model = { ...faux.getModel(), contextWindow: 30_000 };

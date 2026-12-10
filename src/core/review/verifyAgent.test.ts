@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Finding, ReviewContext, ReviewDiscussion } from '../types.ts';
@@ -23,7 +24,7 @@ const context: ReviewContext = {
   description: 'About a change.',
   changedFiles: [],
   listDiscussions: async () => [],
-  getFileContent: async () => '',
+  workspace: memoryWorkspace(async () => ''),
 };
 
 function discussion(id: string, file: string | null, extra: Partial<ReviewDiscussion> = {}): ReviewDiscussion {

@@ -66,10 +66,7 @@ export class GitLabMergeRequest implements ChangeRequest<GitLabDiffRefs>, Discus
       title: metadata.title,
       description: metadata.description,
       changedFiles,
-      async getFileContent(path: string) {
-        const result = await client.getFileContent(path, headSha);
-        return 'content' in result ? result.content : result;
-      },
+      workspace: client.codeWorkspace(mergeRequestIid, headSha),
       listDiscussions: () => {
         // Fetched once per review: the agent's tool and the engine's
         // `relatesTo` check both read the same cached result.

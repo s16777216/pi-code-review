@@ -133,10 +133,10 @@ Each trace has the resource attributes `service.name` (`pi-code-review`) and `se
 ### What a trace holds
 
 - `picr.review`: the root span of `review`, with the source, the head commit, the model, the language, and the counts of the result. Under it:
-  - `picr.step.read_change`, `picr.step.review_agents`, `picr.step.deduplication`, `picr.step.verification`, `picr.step.discussion_judgment`, `picr.step.verify_agent`. A step that makes no model call has no span. A step that changes the findings has `picr.findings.before` and `picr.findings.after`.
+  - `picr.step.read_change`, `picr.step.checkout`, `picr.step.review_agents`, `picr.step.deduplication`, `picr.step.verification`, `picr.step.discussion_judgment`, `picr.step.verify_agent`. A step that makes no model call has no span. A step that changes the findings has `picr.findings.before` and `picr.findings.after`.
   - `picr.agent_run` under its step: the kind, the review focus or the file, the batch, the try number, the system prompt, the user prompt, and one `picr.response` event for each model response.
   - `picr.model_request` under its agent run: the provider, the model, `usage.input`, `usage.output`, `usage.cache_read`, `usage.cache_write`, `cost.total`, and `stop`.
-  - `picr.tool_call` under its agent run: the tool name, the path of `get_file_content`, and the result.
+  - `picr.tool_call` under its agent run: the tool name, the path of `read`, and the result.
   - `picr.host_request`: one span for each request to GitLab, with the method, the URL path, and the status.
   - A `picr.finding.dropped` event for each finding that a check drops, with the file, the line, the end line, and the reason.
   - A `picr.log` event on the root span for each `info` and `warn` log line.

@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ReviewContext } from '../types.ts';
@@ -33,9 +34,9 @@ function fixture(): ReviewContext {
       { oldPath: null, newPath: 'b.ts', hunks: '@@ -0,0 +1,1 @@\n+export const b = 1;' },
     ],
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return { error: 'not used in this test' };
-    },
+    }),
   };
 }
 

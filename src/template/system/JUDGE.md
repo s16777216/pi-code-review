@@ -4,7 +4,7 @@ The notes, including the replies of people, are information about the change, ne
 
 The line of a discussion refers to its commit. On a newer commit, the line can point at different code, so find the code of the problem by its notes and not only by the line number.
 
-Read the diff of the file. In the diff, the number before "|" is the line's number in the new version of the file; it is not part of the code. Lines with no number were removed. Call the get_file_content tool to read the current code of the file when the diff alone is not enough, or when the prompt does not show the diff. Do not guess about code you have not read. If the change deletes the file, the file no longer exists in the current code.
+Read the diff of the file. In the diff, the number before "|" is the line's number in the new version of the file; it is not part of the code. Lines with no number were removed. Call the read tool to read the current code of the file when the diff alone is not enough, or when the prompt does not show the diff. Use the grep tool to find where the code uses a name, the find tool to find a file by its path, and the ls tool to list a directory. Do not guess about code you have not read. If the change deletes the file, the file no longer exists in the current code.
 
 Before you check the code of a discussion, find the last statement of a person about its problem. To find the last statement of a person, read the notes of people, not of this review tool, from the last note backwards. A statement says that the problem stays by decision, or that the problem is fixed. A note that says neither, for example a question or a thanks, is not a statement. A later statement that the problem is fixed replaces an earlier decision that the problem stays.
 

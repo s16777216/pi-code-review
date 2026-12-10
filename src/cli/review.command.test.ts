@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../core/workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile, access } from 'node:fs/promises';
@@ -29,7 +30,7 @@ function changeRequestOf(files: ChangedFileDiff[]): ChangeRequest<unknown> {
         title: 'Change',
         description: '',
         changedFiles: files,
-        getFileContent: async () => ({ error: 'not used' }),
+        workspace: memoryWorkspace(async () => ({ error: 'not used' })),
         listDiscussions: async () => [],
       };
       return { context, snapshot: SNAPSHOT };
@@ -204,7 +205,7 @@ test('runReview gives the category other for an error that is not a review failu
           if (reads++ === 0) return [];
           throw new TypeError('Programming error.');
         },
-        getFileContent: async () => ({ error: 'not used' }),
+        workspace: memoryWorkspace(async () => ({ error: 'not used' })),
         listDiscussions: async () => [],
       } as ReviewContext;
       let reads = 0;

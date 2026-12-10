@@ -4,6 +4,8 @@ import { NOOP_SPAN } from '../../core/review/telemetry.ts';
 import { ConfigError } from '../../settings.ts';
 import { silentLogger, type Logger } from '../../logger.ts';
 import { errorMessage } from '../../core/errorMessage.ts';
+import type { CodeWorkspace } from '../../core/types.ts';
+import { GitWorkspace } from '../../core/workspace/gitWorkspace.ts';
 
 /** A read request (`GET`) is sent at most this many times in total
  * (`harden-run-failures` design, Decision 8). */
@@ -38,8 +40,6 @@ export interface GitLabChangedFile {
   /** GitLab marks the file as generated (for example, a lock file). */
   generatedFile?: boolean;
 }
-
-export type FileContentResult = { content: string } | { error: string };
 
 export interface GitLabDiscussionNote {
   id: number;
@@ -98,7 +98,8 @@ export interface GitLabConnectionOptions {
 export interface MergeRequestProvider {
   getMergeRequest(mergeRequestIid: string): Promise<MergeRequestMetadata>;
   getMergeRequestDiff(mergeRequestIid: string): Promise<GitLabChangedFile[]>;
-  getFileContent(path: string, ref: string): Promise<FileContentResult>;
+  /** The code of the merge request at its head commit. `expectedSha` is the head SHA of the diff. */
+  codeWorkspace(mergeRequestIid: string, expectedSha: string): CodeWorkspace;
   listDiscussions(mergeRequestIid: string): Promise<GitLabDiscussion[]>;
 }
 
@@ -339,17 +340,37 @@ export class GitLabClient implements MergeRequestProvider, MergeRequestWriter {
     return files;
   }
 
-  async getFileContent(path: string, ref: string): Promise<FileContentResult> {
-    const response = await this.request(
-      `/repository/files/${encodeURIComponent(path)}/raw`,
-      new URLSearchParams({ ref }),
-    );
+  /** The code of the merge request at its head commit, in a temporary copy
+   * that `git` makes from the head ref of the merge request
+   * (`clone-source-for-review` design, Decisions 1 and 2). */
+  codeWorkspace(mergeRequestIid: string, expectedSha: string): CodeWorkspace {
+    return new GitWorkspace({
+      cloneUrl: () => this.cloneUrl(),
+      ref: `refs/merge-requests/${mergeRequestIid}/head`,
+      expectedSha,
+      token: this.token,
+      logger: this.logger,
+    });
+  }
+
+  /** The address of the repository: the address of the GitLab site, then the
+   * project path. It has no user name and no token. It does not use
+   * `http_url_to_repo`, because that can name another host than the one that
+   * the runner uses for the API. */
+  async cloneUrl(): Promise<string> {
+    const response = await this.request('');
     if (!response.ok) {
-      return {
-        error: `Failed to fetch file "${path}" at ${ref}: ${response.status} ${response.statusText}`,
-      };
+      throw new GitLabApiError(
+        `Failed to read the project: ${response.status} ${response.statusText}`,
+        response.status,
+      );
     }
-    return { content: await response.text() };
+    const body = (await response.json()) as { path_with_namespace?: unknown };
+    if (typeof body.path_with_namespace !== 'string' || body.path_with_namespace === '') {
+      throw new GitLabApiError('GitLab gave no path for the project.', response.status);
+    }
+    const site = this.apiUrl.replace(/\/api\/v\d+$/, '');
+    return `${site}/${body.path_with_namespace}.git`;
   }
 
   async listDiscussions(mergeRequestIid: string): Promise<GitLabDiscussion[]> {

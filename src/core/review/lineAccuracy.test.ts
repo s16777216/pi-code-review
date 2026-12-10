@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
@@ -55,9 +56,9 @@ function contextChange(): ReviewContext {
       },
     ],
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return 'content';
-    },
+    }),
   };
 }
 
@@ -69,9 +70,9 @@ function fiveLines(): ReviewContext {
     description: '',
     changedFiles: [{ oldPath: 'a.ts', newPath: 'a.ts', hunks: ['@@ -0,0 +1,5 @@', ...lines].join('\n') }],
     listDiscussions: async () => [],
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return 'content';
-    },
+    }),
   };
 }
 
@@ -99,7 +100,7 @@ test('the prompt of a review agent needs one numbered diff line in the range, an
   assert.match(SYSTEM_PROMPT, /The range must contain at least one line that has a number in the diff\./);
   assert.match(
     SYSTEM_PROMPT,
-    /The range can continue into lines that are not in the diff; read their numbers with get_file_content\./,
+    /The range can continue into lines that are not in the diff; read their numbers with the read tool\./,
   );
   assert.match(
     SYSTEM_PROMPT,
@@ -107,10 +108,10 @@ test('the prompt of a review agent needs one numbered diff line in the range, an
   );
 });
 
-test('the prompt of a review agent says that get_file_content shows the line numbers', () => {
+test('the prompt of a review agent says that the read tool shows the line numbers', () => {
   assert.match(
     SYSTEM_PROMPT,
-    /The get_file_content tool shows the same line number and "\|" in front of each line of the file, also for the lines that are not in the diff\./,
+    /The read tool shows the line number and "\|" in front of each line of the file, also for the lines that are not in the diff\./,
   );
 });
 

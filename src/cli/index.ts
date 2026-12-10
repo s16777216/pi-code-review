@@ -33,7 +33,7 @@ import {
 import { decidePassFail } from '../core/passFail.ts';
 import { AgentReviewEngine } from '../core/review/engine.ts';
 import { ReviewFailureError } from '../core/review/findings.ts';
-import type { ReviewResult } from '../core/types.ts';
+import type { ReviewContext, ReviewResult } from '../core/types.ts';
 import { errorMessage } from '../core/errorMessage.ts';
 
 const DEFAULT_FINDINGS_PATH = 'findings.json';
@@ -97,7 +97,7 @@ export interface ReviewOptions {
  * of the failure and no findings, and the full error goes to the log
  * (`harden-run-failures` design, Decision 4). */
 export async function runReview(options: ReviewOptions): Promise<FindingsFile<unknown, unknown>> {
-  const { config, changeRequest, source, provider, instructions } = options;
+  const { changeRequest } = options;
   const logger = options.logger ?? silentLogger();
 
   const telemetry = options.telemetry ?? NOOP_SPAN;
@@ -107,6 +107,31 @@ export async function runReview(options: ReviewOptions): Promise<FindingsFile<un
     () => changeRequest.load(),
   );
   logger.info(`Reviewing "${context.title}" (${context.changedFiles.length} changed file(s)).`);
+
+  // The agents read the code from a local copy of the head commit. A copy that
+  // fails is thrown, as an error of `load()` is: no agent runs, and no findings
+  // file is written (`clone-source-for-review` design, Decision 5).
+  const { workspace } = context;
+  try {
+    await telemetry.startSpan(
+      { name: 'picr.step.checkout', attributes: { 'picr.step': 'checkout', 'picr.head_sha': workspace.headSha } },
+      () => workspace.open(),
+    );
+    return await reviewOpened(options, logger, telemetry, context, snapshot);
+  } finally {
+    await workspace.close();
+  }
+}
+
+/** The review itself, with the code of the change ready in `context.workspace`. */
+async function reviewOpened(
+  options: ReviewOptions,
+  logger: Logger,
+  telemetry: TelemetrySpan,
+  context: ReviewContext,
+  snapshot: unknown,
+): Promise<FindingsFile<unknown, unknown>> {
+  const { config, source, provider, instructions } = options;
 
   // Warn when the merge request changes the file that holds the review
   // instructions. The merge request author can then change the rules of their

@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
@@ -64,9 +65,9 @@ function contextFor(
       hunks: [`@@ -0,0 +1,${lines.length} @@`, ...lines].join('\n'),
     })),
     listDiscussions: listDiscussions ?? (async () => discussed.map((file, i) => discussion(`d${i + 1}`, file))),
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return 'one\ntwo\nthree';
-    },
+    }),
   };
 }
 

@@ -166,34 +166,61 @@ test('getMergeRequestDiff parses a multi-file diff and follows pagination', asyn
   }
 });
 
-test('getFileContent returns the file content on success', async () => {
-  const { restore } = mockFetch(() => new Response('export const x = 1;', { status: 200 }));
+test('cloneUrl is the site address and the project path, with no user name and no token', async () => {
+  const { calls, restore } = mockFetch(
+    () => new Response(JSON.stringify({ path_with_namespace: 'group/sub/app' }), { status: 200 }),
+  );
   try {
     const client = await GitLabClient.create({
       apiUrl: 'https://gitlab.example.com/api/v4',
       projectId: '1',
       token: 'tok',
     });
-    const result = await client.getFileContent('src/a.ts', 'head123');
-    assert.deepEqual(result, { content: 'export const x = 1;' });
+    const url = await client.cloneUrl();
+    assert.equal(url, 'https://gitlab.example.com/group/sub/app.git');
+    assert.equal(url.includes('tok'), false);
+    assert.equal(new URL(calls[0]!.url).pathname, '/api/v4/projects/1');
   } finally {
     restore();
   }
 });
 
-test('getFileContent returns an error object instead of throwing on a 404', async () => {
-  const { restore } = mockFetch(() => new Response('not found', { status: 404, statusText: 'Not Found' }));
+test('cloneUrl keeps a path prefix of the GitLab site', async () => {
+  const { restore } = mockFetch(() => new Response(JSON.stringify({ path_with_namespace: 'g/app' }), { status: 200 }));
+  try {
+    const client = await GitLabClient.create({
+      apiUrl: 'https://example.com/gitlab/api/v4/',
+      projectId: '1',
+      token: 'tok',
+    });
+    assert.equal(await client.cloneUrl(), 'https://example.com/gitlab/g/app.git');
+  } finally {
+    restore();
+  }
+});
+
+test('cloneUrl throws when GitLab cannot read the project', async () => {
+  const { restore } = mockFetch(() => new Response('no', { status: 404, statusText: 'Not Found' }));
   try {
     const client = await GitLabClient.create({
       apiUrl: 'https://gitlab.example.com/api/v4',
       projectId: '1',
       token: 'tok',
     });
-    const result = await client.getFileContent('src/missing.ts', 'head123');
-    assert.ok('error' in result);
+    await assert.rejects(client.cloneUrl(), /404/);
   } finally {
     restore();
   }
+});
+
+test('codeWorkspace is for the head ref of the merge request and the expected head SHA', async () => {
+  const client = await GitLabClient.create({
+    apiUrl: 'https://gitlab.example.com/api/v4',
+    projectId: '1',
+    token: 'tok',
+  });
+  const workspace = client.codeWorkspace('7', 'head123');
+  assert.equal(workspace.headSha, 'head123');
 });
 
 test('createDiscussion sends a position with base/start/head SHA and the new-file line, and no old_line by default', async () => {

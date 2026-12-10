@@ -119,7 +119,7 @@ export function header(context: ReviewContext): string[] {
  * added and context lines carry their new-file line number (see
  * `ChangedFile.numbered`), so the agent never has to count lines itself. Full
  * file content is deliberately not included here; the agent reads it on
- * demand through the `get_file_content` tool (see `agent.ts`).
+ * demand through the `read` tool (see `workspace/codeTools.ts`).
  *
  * A file whose diff is omitted is shown with its path and the reason, and no
  * diff (`handle-omitted-diffs` design, Decision 2). */
@@ -188,10 +188,10 @@ export function formatDiff(title: string, file: ChangedFile): string {
  * the change, or `undefined` when the change does not include the file. */
 export function describeFileDiff(path: string, file: ChangedFile | undefined): string {
   if (file === undefined) {
-    return `The change does not include ${path}. There is no diff. Read the file with the get_file_content tool.`;
+    return `The change does not include ${path}. There is no diff. Read the file with the read tool.`;
   }
   if (file.omitted !== undefined) {
-    return `The diff of ${path} is omitted. Read the file with the get_file_content tool.`;
+    return `The diff of ${path} is omitted. Read the file with the read tool.`;
   }
   if (file.deleted) {
     return `${formatDiff(file.path, file)}\n\nThe change deletes ${path}. The file no longer exists in the current code.`;

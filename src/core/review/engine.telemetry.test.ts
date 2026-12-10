@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, type FauxResponseStep } from '@earendil-works/pi-ai';
@@ -5,6 +6,7 @@ import { InMemoryTelemetryContext } from '@earendil-works/pi-telemetry';
 import type { ReviewContext, ReviewDiscussion } from '../types.ts';
 import { computeAnchor } from './anchor.ts';
 import { AgentReviewEngine } from './engine.ts';
+import { traceTools } from './telemetry.ts';
 import { perFocus } from './fauxFocus.ts';
 import { REVIEW_FOCUSES } from './focus.ts';
 
@@ -48,9 +50,9 @@ function contextFor(discussions: ReviewDiscussion[] = [], content = 'one\ntwo\nt
       { oldPath: 'a.ts', newPath: 'a.ts', hunks: ['@@ -0,0 +1,3 @@', '+one', '+two', '+three'].join('\n') },
     ],
     listDiscussions: async () => discussions,
-    async getFileContent() {
+    workspace: memoryWorkspace(async () => {
       return content;
-    },
+    }),
   };
 }
 
@@ -137,7 +139,7 @@ test('a run that is tried again has one agent run span for each try', async () =
 
 test('each model request of an agent run has a model request span with its usage under the agent run', async () => {
   const faux = fauxProvider();
-  const read = fauxAssistantMessage([fauxToolCall('get_file_content', { path: 'a.ts' } as never)], {
+  const read = fauxAssistantMessage([fauxToolCall('read', { path: 'a.ts' } as never)], {
     stopReason: 'toolUse',
   });
   perFocus(faux, { [LOGIC]: [read, submitReview()] });
@@ -156,18 +158,16 @@ test('each model request of an agent run has a model request span with its usage
   assert.equal(typeof requests[0]!.attributes['usage.input'], 'number');
 });
 
-test('a get_file_content call has a tool call span with the tool name, the path, and the result', async () => {
+test('a read call has a tool call span with the tool name, the path, and the result', async () => {
   const faux = fauxProvider();
-  const read = fauxAssistantMessage([fauxToolCall('get_file_content', { path: 'a.ts' } as never)], {
+  const read = fauxAssistantMessage([fauxToolCall('read', { path: 'a.ts' } as never)], {
     stopReason: 'toolUse',
   });
   perFocus(faux, { [LOGIC]: [read, submitReview()] });
 
   const { spans } = await traced(faux, contextFor());
 
-  const call = spans.find(
-    (span) => span.name === 'picr.tool_call' && span.attributes['picr.tool.name'] === 'get_file_content',
-  )!;
+  const call = spans.find((span) => span.name === 'picr.tool_call' && span.attributes['picr.tool.name'] === 'read')!;
   assert.equal(call.attributes['picr.tool.path'], 'a.ts');
   assert.match(String(call.attributes['picr.tool.result']), /1 \| one/);
   assert.equal(call.status.status, 'ok');
@@ -205,19 +205,24 @@ test('an agent run span holds its prompts and its responses', async () => {
 });
 
 test('a long tool result is cut at the limit, with the mark and the full length', async () => {
-  const faux = fauxProvider();
-  const read = fauxAssistantMessage([fauxToolCall('get_file_content', { path: 'a.ts' } as never)], {
-    stopReason: 'toolUse',
+  const memory = new InMemoryTelemetryContext();
+  const long = 'x'.repeat(150_000);
+  const tool = {
+    name: 'read',
+    label: 'read',
+    description: 'd',
+    parameters: {} as never,
+    execute: async () => ({ content: [{ type: 'text' as const, text: long }], details: null }),
+  };
+  await memory.startSpan({ name: 'review' }, async (span) => {
+    const [traced] = traceTools([tool], span);
+    await (traced!.execute as (...args: unknown[]) => Promise<unknown>)('call', { path: 'a.ts' });
   });
-  perFocus(faux, { [LOGIC]: [read, submitReview()] });
-  const long = Array.from({ length: 15_000 }, () => 'x'.repeat(9)).join('\n');
 
-  const { spans } = await traced(faux, contextFor([], long));
-
-  const call = spans.find((span) => span.attributes['picr.tool.name'] === 'get_file_content')!;
+  const call = memory.getSpans().find((span) => span.attributes['picr.tool.name'] === 'read')!;
   assert.equal(String(call.attributes['picr.tool.result']).length, 100_000);
   assert.equal(call.attributes['picr.tool.result.truncated'], true);
-  assert.ok(Number(call.attributes['picr.tool.result.length']) > 100_000);
+  assert.equal(call.attributes['picr.tool.result.length'], 150_000);
 });
 
 test('a finding outside the diff gives a dropped event with the file, the line, and the reason', async () => {

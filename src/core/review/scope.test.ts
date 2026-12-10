@@ -1,3 +1,4 @@
+import { memoryWorkspace } from '../workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Logger } from '../../logger.ts';
@@ -22,7 +23,7 @@ const context: ReviewContext = {
   description: 'D',
   changedFiles: FILES,
   listDiscussions: async () => [],
-  getFileContent: async () => ({ error: 'unused' }),
+  workspace: memoryWorkspace(async () => ({ error: 'unused' })),
 };
 const changes = ChangeSet.from(FILES);
 
@@ -83,7 +84,7 @@ test('Batch gives a paragraph that names its part and count', () => {
   const paragraph = new Batch([], 2, 5).systemPromptParagraph();
 
   assert.match(paragraph, /split into 5 parts, and you review part 2\./);
-  assert.match(paragraph, /get_file_content/);
+  assert.match(paragraph, /read/);
 });
 
 test('Batch logs its own number', () => {

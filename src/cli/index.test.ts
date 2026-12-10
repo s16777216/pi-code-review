@@ -1,13 +1,15 @@
+import { memoryWorkspace } from '../core/workspace/memoryWorkspace.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
 import pino from 'pino';
+import { InMemoryTelemetryContext } from '@earendil-works/pi-telemetry';
 import type { PublishConfig, ReviewConfig } from '../config.ts';
 import type { ChangeRequest, DiscussionGateway } from '../core/ports.ts';
 import { toReviewDiscussion, type HostDiscussion } from '../core/publish/discussion.ts';
 import { MARKER } from '../core/publish/marker.ts';
-import type { ChangedFileDiff, ReviewContext, ReviewDiscussion } from '../core/types.ts';
+import type { ChangedFileDiff, CodeWorkspace, ReviewContext, ReviewDiscussion } from '../core/types.ts';
 import type { FindingsFile } from '../findingsFile.ts';
 import { computeAnchor } from '../core/review/anchor.ts';
 import { main, runPublish, runReview } from './index.ts';
@@ -26,6 +28,8 @@ class FakeMergeRequest implements ChangeRequest<unknown>, DiscussionGateway {
   /** What `list` returns; the publish tests can set it. */
   existing: HostDiscussion[] = [];
   notes: { body: string; noteId?: number }[] = [];
+  /** The code of the change. A test can give a workspace that records its calls. */
+  workspace: CodeWorkspace = memoryWorkspace(async () => ({ error: 'not used in this test' }));
 
   constructor(
     private readonly metadata: { title: string; description: string; diffRefs: unknown },
@@ -37,7 +41,7 @@ class FakeMergeRequest implements ChangeRequest<unknown>, DiscussionGateway {
       title: this.metadata.title,
       description: this.metadata.description,
       changedFiles: this.files,
-      getFileContent: async () => ({ error: 'not used in this test' }),
+      workspace: this.workspace,
       listDiscussions: async () =>
         this.existing.map(toReviewDiscussion).filter((d): d is ReviewDiscussion => d !== null),
     };
@@ -132,6 +136,75 @@ test('runReview returns findings and the snapshot, and never posts anything', as
   ]);
   // runReview gets only the read side; createDiscussion is only ever called by runPublish.
   assert.equal(client.discussions.length, 0);
+});
+
+function recordingWorkspace(events: string[], openError?: Error): CodeWorkspace {
+  return {
+    ...memoryWorkspace({ 'a.ts': 'one\n' }),
+    async open() {
+      events.push('open');
+      if (openError !== undefined) throw openError;
+    },
+    async close() {
+      events.push('close');
+    },
+  };
+}
+
+function fixtureMergeRequest(): FakeMergeRequest {
+  return new FakeMergeRequest(
+    { title: 't', description: 'd', diffRefs: { baseSha: 'base', startSha: 'start', headSha: 'head' } },
+    [{ oldPath: 'a.ts', newPath: 'a.ts', hunks: '@@ -1,1 +1,1 @@\n-old\n+new' }],
+  );
+}
+
+test('runReview opens the workspace before the agents run, and closes it after the review', async () => {
+  const faux = fauxProvider();
+  logicOnly(faux, [submitReview()]);
+  const events: string[] = [];
+  const client = fixtureMergeRequest();
+  client.workspace = recordingWorkspace(events);
+
+  await runReview({ config: fixtureReviewConfig(), changeRequest: client, source: SOURCE, provider: faux.provider });
+
+  assert.deepEqual(events, ['open', 'close']);
+});
+
+test('runReview records the copy of the code in a span with the head SHA', async () => {
+  const faux = fauxProvider();
+  logicOnly(faux, [submitReview()]);
+  const client = fixtureMergeRequest();
+  client.workspace = { ...recordingWorkspace([]), headSha: 'abc123' };
+  const memory = new InMemoryTelemetryContext();
+
+  await memory.startSpan({ name: 'root' }, (span) =>
+    runReview({
+      config: fixtureReviewConfig(),
+      changeRequest: client,
+      source: SOURCE,
+      provider: faux.provider,
+      telemetry: span,
+    }),
+  );
+
+  const checkout = memory.getSpans().filter((span) => span.name === 'picr.step.checkout');
+  assert.equal(checkout.length, 1);
+  assert.equal(checkout[0]!.attributes['picr.head_sha'], 'abc123');
+});
+
+test('runReview throws when the workspace cannot open, calls no model, and closes the workspace', async () => {
+  const faux = fauxProvider();
+  const events: string[] = [];
+  const client = fixtureMergeRequest();
+  client.workspace = recordingWorkspace(events, new Error('git is required'));
+
+  await assert.rejects(
+    runReview({ config: fixtureReviewConfig(), changeRequest: client, source: SOURCE, provider: faux.provider }),
+    /git is required/,
+  );
+
+  assert.equal(faux.state.callCount, 0);
+  assert.deepEqual(events, ['open', 'close']);
 });
 
 test('runReview returns an empty findings list when the review finds nothing', async () => {
