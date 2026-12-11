@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.5.0](https://github.com/s16777216/pi-code-review/compare/v0.4.5...v0.5.0) (2026-12-11)
+
+### ⚠ BREAKING CHANGES
+
+* `review` needs `git` and read access to the repository over HTTP. It
+  stops with an error when it cannot copy the head commit. The smaller
+  Node.js images, such as `alpine` and `slim`, can lack `git`.
+* The agents read the code with `read`, `grep`, `find`, and `ls`. The tool
+  `get_file_content` no longer exists.
+
+### Features
+
+* **review:** read the code from a local copy of the head commit ([c234919](https://github.com/s16777216/pi-code-review/commit/c234919299b624ce50cbc72ad982c0bf3801d853))
+
+### Bug Fixes
+
+* **review:** find files with brace patterns and bracket directory names ([db03713](https://github.com/s16777216/pi-code-review/commit/db037132022f75a3b33f0b23aa51584162662200))
+
 ## [0.4.5](https://github.com/s16777216/pi-code-review/compare/v0.4.4...v0.4.5) (2026-12-08)
 
 ### Features
