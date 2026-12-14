@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.5.1](https://github.com/s16777216/pi-code-review/compare/v0.5.0...v0.5.1) (2026-12-14)
+
+### Bug Fixes
+
+* fetch the head commit by SHA when the merge request has no head ref ([396a1e3](https://github.com/s16777216/pi-code-review/commit/396a1e3e14dbe0d2ab5f3ae523c34feb5f68a62c))
+
 ## [0.5.0](https://github.com/s16777216/pi-code-review/compare/v0.4.5...v0.5.0) (2026-12-11)
 
 ### ⚠ BREAKING CHANGES
