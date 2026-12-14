@@ -16,6 +16,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { Logger } from '../../logger.ts';
 import { GitWorkspace, WorkspaceOpenError } from './gitWorkspace.ts';
 
 const TOKEN = 'glpat-secret-token-123';
@@ -85,12 +86,21 @@ test('open makes a copy of the head commit, and close deletes it', async () => {
   assert.equal(existsSync(root), false);
 });
 
-test('open stops when the ref does not exist, and leaves no directory', async () => {
-  const before = readdirSync(sandbox).filter((name) => name.startsWith('picr-code-'));
+test('open fetches the commit by its SHA when the ref does not exist', async () => {
   const space = workspace({ ref: 'refs/merge-requests/99/head' });
+  await space.open();
+  assert.equal(git(space.path as string, 'rev-parse', 'HEAD'), headSha);
+  await space.close();
+});
+
+test('open stops when the ref and the commit do not exist, and leaves no directory', async () => {
+  const before = readdirSync(sandbox).filter((name) => name.startsWith('picr-code-'));
+  const missing = '0123456789abcdef0123456789abcdef01234567';
+  const space = workspace({ ref: 'refs/merge-requests/99/head', expectedSha: missing });
   await assert.rejects(space.open(), (error: Error) => {
     assert.equal(error instanceof WorkspaceOpenError, true);
     assert.match(error.message, /no ref refs\/merge-requests\/99\/head/);
+    assert.match(error.message, new RegExp(missing));
     return true;
   });
   assert.deepEqual(
@@ -153,12 +163,18 @@ test('open says that the token cannot read the repository when the server refuse
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
+  const lines: unknown[] = [];
+  const record = (...args: unknown[]) => void lines.push(args);
+  const logger = { info: record, warn: record, debug: record, error: record } as unknown as Logger;
   try {
-    await assert.rejects(workspace({ cloneUrl: `http://127.0.0.1:${port}/group/app.git` }).open(), (error: Error) => {
+    const space = workspace({ cloneUrl: `http://127.0.0.1:${port}/group/app.git`, logger });
+    await assert.rejects(space.open(), (error: Error) => {
       assert.match(error.message, /token cannot read the repository/);
       assert.equal(error.message.includes(TOKEN), false);
       return true;
     });
+    // An access error does not start the fetch by SHA.
+    assert.equal(JSON.stringify(lines).includes('by its SHA'), false);
   } finally {
     server.close();
   }
