@@ -5,7 +5,7 @@ Gives the agents of a review a local copy of the source code at the head commit 
 ## Requirements
 
 ### Requirement: Copy the head commit before the agents start
-The `review` command SHALL make a shallow copy of the head commit of the merge request in a new temporary directory before the first agent starts. The copy MUST hold the files of the head commit, with the head SHA that GitLab reports for the merge request. The copy MUST come from the project of the merge request URL, taken from the head ref of the merge request, so that a merge request from a fork works. The system SHALL make the copy one time per review.
+The `review` command SHALL make a shallow copy of the head commit of the merge request in a new temporary directory before the first agent starts. The copy MUST hold the files of the head commit, with the head SHA that GitLab reports for the merge request. The copy MUST come from the project of the merge request URL. The system MUST take the copy from the head ref of the merge request, so that a merge request from a fork works. When the Git server has no head ref for the merge request, the system SHALL fetch the head commit by its SHA from the same project. The system SHALL make the copy one time per review.
 
 #### Scenario: The copy has the head commit
 - **WHEN** `review` starts for a merge request with the head SHA `abc123`
@@ -14,6 +14,10 @@ The `review` command SHALL make a shallow copy of the head commit of the merge r
 #### Scenario: A merge request from a fork
 - **WHEN** the source branch of the merge request is in a fork of the project
 - **THEN** the copy holds the files of the head commit of the merge request
+
+#### Scenario: The head ref is removed but the commit remains
+- **WHEN** the Git server has no head ref for the merge request, and it gives the head commit by its SHA
+- **THEN** the agents read files from a copy of the head commit
 
 #### Scenario: The head moved after the diff was read
 - **WHEN** the copy has a commit that is not the head SHA that GitLab reported for the diff
@@ -46,7 +50,7 @@ The system SHALL delete the temporary directory of the copy when `review` ends. 
 - **THEN** the temporary directory of the copy does not exist when the process ends
 
 ### Requirement: Stop with a clear error when the copy is not possible
-The `review` command MUST stop with a non-zero exit code and an error that names the cause when it cannot make the copy. It MUST NOT go on with a different source of code, and MUST NOT write a findings file as if the review had run. The causes are: `git` is not installed, the access check failed, the head ref of the merge request is not found, and the commit is not the head SHA. The system SHALL check that `git` is installed before it starts the review.
+The `review` command MUST stop with a non-zero exit code and an error that names the cause when it cannot make the copy. It MUST NOT go on with a different source of code, and MUST NOT write a findings file as if the review had run. The causes are: `git` is not installed, the access check failed, the head commit is not available, and the commit is not the head SHA. The head commit is not available when the head ref of the merge request is not found and the fetch by SHA also fails. The system SHALL check that `git` is installed before it starts the review.
 
 #### Scenario: Git is not installed
 - **WHEN** `review` starts on a host where the `git` command is not found
@@ -54,11 +58,11 @@ The `review` command MUST stop with a non-zero exit code and an error that names
 
 #### Scenario: The access check fails
 - **WHEN** the Git server answers the copy with an authentication error
-- **THEN** `review` stops with an error that says that the token cannot read the repository
+- **THEN** `review` stops with an error that says that the token cannot read the repository, and does not fetch by SHA
 
 #### Scenario: The head ref is not found
-- **WHEN** the Git server has no head ref for the merge request
-- **THEN** `review` stops with an error that names the merge request
+- **WHEN** the Git server has no head ref for the merge request, and the fetch by SHA fails
+- **THEN** `review` stops with an error that names the head ref and the head SHA
 
 ### Requirement: Record the copy in the trace
 The trace of a `review` run SHALL have one span for the copy under the root span. The span SHALL hold the head SHA and the time of the copy. The span MUST NOT hold the token or a clone address with a user name.

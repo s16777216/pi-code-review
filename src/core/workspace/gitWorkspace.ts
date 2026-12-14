@@ -218,7 +218,7 @@ export class GitWorkspace implements CodeWorkspace {
   }
 
   private async makeCopy(): Promise<void> {
-    const { ref, expectedSha } = this.options;
+    const { expectedSha } = this.options;
     await this.git(['--version'], process.cwd(), 10_000);
     const cloneUrl = typeof this.options.cloneUrl === 'string' ? this.options.cloneUrl : await this.options.cloneUrl();
 
@@ -230,8 +230,7 @@ export class GitWorkspace implements CodeWorkspace {
     const init = await this.git(['init', '-q', work], directory, 30_000);
     if (init.code !== 0) throw new WorkspaceOpenError(this.redact(`git init failed: ${init.stderr.trim()}`));
 
-    const fetch = await this.git(['fetch', '-q', '--depth', '1', '--no-tags', cloneUrl, ref], work, FETCH_TIMEOUT_MS);
-    if (fetch.code !== 0) throw this.fetchError(fetch.stderr);
+    await this.fetchHead(cloneUrl, work);
 
     const checkout = await this.git(['checkout', '-q', '--detach', 'FETCH_HEAD'], work, FETCH_TIMEOUT_MS);
     if (checkout.code !== 0)
@@ -246,9 +245,29 @@ export class GitWorkspace implements CodeWorkspace {
     this.root = await realpath(work);
   }
 
+  /** Fetches the ref. A server can remove the head ref of a merged change, so
+   * when the ref is not found, this fetches the commit by its SHA
+   * (`fetch-head-commit-without-mr-ref` design, Decisions 1 and 2). */
+  private async fetchHead(cloneUrl: string, work: string): Promise<void> {
+    const { ref, expectedSha } = this.options;
+    const fetch = (source: string) =>
+      this.git(['fetch', '-q', '--depth', '1', '--no-tags', cloneUrl, source], work, FETCH_TIMEOUT_MS);
+    const byRef = await fetch(ref);
+    if (byRef.code === 0) return;
+    if (!/couldn't find remote ref/i.test(byRef.stderr)) throw this.fetchError(byRef.stderr);
+
+    this.logger.info({ ref, sha: expectedSha }, 'The repository has no head ref. Fetching the head commit by its SHA.');
+    const bySha = await fetch(expectedSha);
+    if (bySha.code !== 0) {
+      throw new WorkspaceOpenError(
+        `The repository has no ref ${ref}, and the commit ${expectedSha} cannot be fetched. The merge request does not exist, or the server removed its head. ${this.redact(bySha.stderr.trim())}`,
+      );
+    }
+  }
+
   private fetchError(stderr: string): WorkspaceOpenError {
     const text = this.redact(stderr.trim());
-    if (/couldn't find remote ref|not our ref|invalid refspec/i.test(text)) {
+    if (/not our ref|invalid refspec/i.test(text)) {
       return new WorkspaceOpenError(
         `The repository has no ref ${this.options.ref}. The merge request does not exist or has no head ref. ${text}`,
       );
