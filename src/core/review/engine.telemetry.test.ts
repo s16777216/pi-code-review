@@ -234,7 +234,14 @@ test('a finding outside the diff gives a dropped event with the file, the line, 
   const dropped = root.events.filter((event) => event.name === 'picr.finding.dropped');
   assert.deepEqual(
     dropped.map((event) => event.attributes),
-    [{ 'picr.file': 'a.ts', 'picr.line': 99, 'picr.reason': 'line_not_in_diff' }],
+    [
+      {
+        'picr.file': 'a.ts',
+        'picr.line': 99,
+        'picr.focus': REVIEW_FOCUSES[LOGIC]!.name,
+        'picr.reason': 'line_not_in_diff',
+      },
+    ],
   );
 });
 
@@ -257,4 +264,85 @@ test('the verification step span holds the findings before and after the step', 
   const step = spans.find((span) => span.name === 'picr.step.verification')!;
   assert.equal(step.attributes['picr.findings.before'], 2);
   assert.equal(step.attributes['picr.findings.after'], 1);
+});
+
+// Tests for `trace-finding-origin`: the review focus and the deduplication group of each finding.
+
+const SECURITY = 1;
+const dedupEvents = (spans: readonly { events: readonly { name: string; attributes: Record<string, unknown> }[] }[]) =>
+  spans.flatMap((span) => span.events).filter((event) => event.name === 'picr.finding.deduplicated');
+
+test('a dropped finding holds the review focus of the agent that reported it', async () => {
+  const faux = fauxProvider();
+  perFocus(faux, { [SECURITY]: [submitReview([finding(99)])] });
+
+  const { root } = await traced(faux, contextFor());
+
+  const dropped = root.events.filter((event) => event.name === 'picr.finding.dropped');
+  assert.deepEqual(
+    dropped.map((event) => event.attributes['picr.focus']),
+    [REVIEW_FOCUSES[SECURITY]!.name],
+  );
+});
+
+test('two review focuses that report one problem give a kept and a merged event in one group', async () => {
+  const faux = fauxProvider();
+  perFocus(
+    faux,
+    {
+      [LOGIC]: [submitReview([finding(1, 'Logic view.')])],
+      [SECURITY]: [submitReview([{ ...finding(1, 'Security view.'), severity: 'critical' }])],
+    },
+    [submitGroups([[1, 2]])],
+  );
+
+  const { spans } = await traced(faux, contextFor());
+
+  const events = dedupEvents(spans).map((event) => event.attributes);
+  assert.equal(events.length, 2);
+  const [logic, security] = events;
+  assert.equal(logic!['picr.focus'], REVIEW_FOCUSES[LOGIC]!.name);
+  assert.equal(logic!['picr.dedup.outcome'], 'merged');
+  assert.equal(logic!['picr.dedup.group'], 1);
+  assert.equal(security!['picr.focus'], REVIEW_FOCUSES[SECURITY]!.name);
+  assert.equal(security!['picr.dedup.outcome'], 'kept');
+  assert.equal(security!['picr.dedup.group'], 1);
+  assert.equal(security!['picr.corroboration'], 2);
+  assert.equal(security!['picr.summary'], 'Security view.');
+});
+
+test('a finding of a file with one finding gives a single event with its review focus and no group', async () => {
+  const faux = fauxProvider();
+  perFocus(faux, { [SECURITY]: [submitReview([finding(1)])] });
+
+  const { root, spans } = await traced(faux, contextFor());
+
+  assert.equal(
+    spans.some((span) => span.name === 'picr.step.deduplication'),
+    false,
+  );
+  const events = dedupEvents([root]).map((event) => event.attributes);
+  assert.equal(events.length, 1);
+  assert.equal(events[0]!['picr.dedup.outcome'], 'single');
+  assert.equal(events[0]!['picr.focus'], REVIEW_FOCUSES[SECURITY]!.name);
+  assert.equal('picr.dedup.group' in events[0]!, false);
+});
+
+test('a deduplication call that fails gives a single event for every finding', async () => {
+  const faux = fauxProvider();
+  const bad = () => submitGroups([[99]]);
+  perFocus(faux, { [LOGIC]: [submitReview([finding(1), finding(2)])] }, [bad(), bad(), bad(), bad(), bad(), bad()]);
+
+  const { spans } = await traced(faux, contextFor());
+
+  const events = dedupEvents(spans).map((event) => event.attributes);
+  assert.equal(events.length, 2);
+  assert.deepEqual(
+    events.map((event) => event['picr.dedup.outcome']),
+    ['single', 'single'],
+  );
+  assert.equal(
+    events.some((event) => 'picr.dedup.group' in event),
+    false,
+  );
 });

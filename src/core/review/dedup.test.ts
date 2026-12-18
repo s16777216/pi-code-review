@@ -5,6 +5,7 @@ import { MAX_SUBMIT_ATTEMPTS } from './agent.ts';
 import {
   buildDedupPrompt,
   createSubmitGroupsTool,
+  describeGroups,
   keepOnePerGroup,
   selectForDedup,
   settleGroups,
@@ -248,4 +249,56 @@ test('buildDedupPrompt shows the end line of a range finding', () => {
   >[];
   assert.deepEqual(items[0], { number: 1, file: 'a.ts', line: 562, endLine: 600, severity: 'high', summary: 'Race.' });
   assert.equal('endLine' in items[1]!, false);
+});
+
+// --- describeGroups (`trace-finding-origin`) ---
+
+test('describeGroups numbers the groups by their first finding and picks the kept finding by severity', () => {
+  const findings = [
+    finding('a.ts', 1, 'medium', 'A1', { focus: 'logic' }),
+    finding('a.ts', 2, 'low', 'A2', { focus: 'logic' }),
+    finding('a.ts', 3, 'high', 'A3', { focus: 'security' }),
+    finding('a.ts', 4, 'low', 'A4', { focus: 'security' }),
+  ];
+  // The model sends the groups in any order.
+  const description = describeGroups(findings, [
+    [4, 2],
+    [3, 1],
+  ]);
+  assert.deepEqual(description, [
+    { group: 1, outcome: 'merged' },
+    { group: 2, outcome: 'kept', corroboration: 2 },
+    { group: 1, outcome: 'kept', corroboration: 2 },
+    { group: 2, outcome: 'merged' },
+  ]);
+});
+
+test('describeGroups keeps the earliest finding when the severities are equal', () => {
+  const findings = [
+    finding('a.ts', 1, 'high', 'A', { focus: 'logic' }),
+    finding('a.ts', 2, 'high', 'B', { focus: 'logic' }),
+  ];
+  assert.deepEqual(describeGroups(findings, [[1, 2]]), [
+    { group: 1, outcome: 'kept', corroboration: 1 },
+    { group: 1, outcome: 'merged' },
+  ]);
+});
+
+test('describeGroups gives single to a group of one finding, a finding in no group, and an empty group list', () => {
+  const findings = [finding('a.ts', 1, 'low', 'A'), finding('b.ts', 1, 'low', 'B')];
+  assert.deepEqual(describeGroups(findings, [[1]]), [{ outcome: 'single' }, { outcome: 'single' }]);
+  assert.deepEqual(describeGroups(findings, []), [{ outcome: 'single' }, { outcome: 'single' }]);
+});
+
+test('describeGroups agrees with settleGroups about the kept findings', () => {
+  const findings = [
+    finding('a.ts', 1, 'low', 'A', { focus: 'logic' }),
+    finding('a.ts', 2, 'critical', 'B', { focus: 'security' }),
+    finding('a.ts', 3, 'medium', 'C', { focus: 'logic' }),
+  ];
+  const groups = [[1, 2], [3]];
+  const keptSummaries = settleGroups(findings, groups).map((item) => item.summary);
+  const described = describeGroups(findings, groups);
+  const kept = findings.filter((_, index) => described[index]!.outcome !== 'merged').map((item) => item.summary);
+  assert.deepEqual(kept, keptSummaries);
 });
