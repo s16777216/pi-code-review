@@ -65,6 +65,12 @@ import {
 export const MAX_RUN_TRIES = 3;
 /** The wait before the second and the third try, in milliseconds. */
 export const RETRY_DELAYS_MS: readonly number[] = [2_000, 4_000];
+/** One agent run makes at most this many model requests (`limit-agent-runs`
+ * design, Decision 2). A normal run makes about 66 at most: 60 tool calls, 5
+ * submit calls, and the final answer. The agent loop has no turn limit, and a
+ * call with arguments that it rejects before the tool runs is in no other
+ * count, so a run could ask the model without end. */
+export const MAX_MODEL_REQUESTS = 80;
 
 /** The failure message for a run that stays cut at the token limit also after
  * the retry with a larger limit. */
@@ -993,12 +999,34 @@ export class AgentReviewEngine implements ReviewEngine {
     // this run sends (`log-system-prompt` design, Decision 1).
     logger.debug({ ...spec.logFields, systemPrompt: agent.state.systemPrompt, prompt: spec.prompt }, 'review prompt');
 
+    // Each `turn_start` is one model request. The run ends at the first request over the limit
+    // (`limit-agent-runs` design, Decision 1).
+    let requests = 0;
+    let overLimit = false;
+    const unsubscribe = agent.subscribe((event) => {
+      if (event.type !== 'turn_start') return;
+      requests += 1;
+      if (requests > MAX_MODEL_REQUESTS && !overLimit) {
+        overLimit = true;
+        agent.abort();
+      }
+    });
     active.add(agent);
     try {
       await agent.prompt(spec.prompt);
     } finally {
+      unsubscribe();
       active.delete(agent);
       recordResponses(span, agent.state.messages);
+    }
+
+    // A failure that no try follows: a second run would most likely loop the same way (Decision 3).
+    if (overLimit) {
+      logger.warn({ ...spec.logFields, limit: MAX_MODEL_REQUESTS }, 'stopped a run that made too many model requests');
+      throw new ReviewFailureError(
+        `The agent run made more than ${MAX_MODEL_REQUESTS} model requests and was stopped.`,
+        'model_failed',
+      );
     }
 
     const lastAssistant = [...agent.state.messages]
