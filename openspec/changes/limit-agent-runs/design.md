@@ -53,4 +53,4 @@ No migration. The change goes out with the next release. To roll back, revert th
 
 ## Pending local documentation
 
-- `src/core/review/SPEC.md`: the capability `ai-diff-review` (a new constant `MAX_MODEL_REQUESTS` and its use in `runAgent`). `openspec-sync-specs` updates it after the user approves.
+- Done: `src/core/review/SPEC.md` (capability `ai-diff-review`) updated after the user approved it.
