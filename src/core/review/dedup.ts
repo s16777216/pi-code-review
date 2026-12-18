@@ -93,6 +93,46 @@ export function settleGroups(findings: readonly Finding[], groups: readonly (rea
   return settle(findings, groups, true);
 }
 
+/** The number of the finding that a group keeps: the highest severity, and the earliest one when the
+ * severities are equal. `ordered` is the group, in the order of the numbers. */
+function pickKept(findings: readonly Finding[], ordered: readonly number[]): number {
+  return ordered.reduce((best, number) =>
+    SEVERITY_ORDER.indexOf(findings[number - 1]!.severity) < SEVERITY_ORDER.indexOf(findings[best - 1]!.severity)
+      ? number
+      : best,
+  );
+}
+
+/** What the deduplication step did with one finding (`trace-finding-origin` design, Decision 3). */
+export interface GroupDescription {
+  /** The number of the group, from 1 in the order of the first finding of each group. Absent for a `single` finding. */
+  group?: number;
+  outcome: 'single' | 'kept' | 'merged';
+  /** For a kept finding: the number of distinct review focuses in its group. */
+  corroboration?: number;
+}
+
+/** The group and the outcome of each finding, by the same rule as `settle`. The result has one entry for
+ * each finding, in the order of `findings`. A group of one finding, and a finding in no group, are `single`. */
+export function describeGroups(
+  findings: readonly Finding[],
+  groups: readonly (readonly number[])[],
+): GroupDescription[] {
+  const result: GroupDescription[] = findings.map(() => ({ outcome: 'single' }));
+  const real = groups
+    .filter((group) => group.length >= 2)
+    .map((group) => [...group].sort((a, b) => a - b))
+    .sort((a, b) => a[0]! - b[0]!);
+  real.forEach((ordered, index) => {
+    const kept = pickKept(findings, ordered);
+    for (const number of ordered) {
+      result[number - 1] = { group: index + 1, outcome: number === kept ? 'kept' : 'merged' };
+    }
+    result[kept - 1]!.corroboration = new Set(ordered.map((number) => findings[number - 1]!.focus)).size;
+  });
+  return result;
+}
+
 function settle(findings: readonly Finding[], groups: readonly (readonly number[])[], annotate: boolean): Finding[] {
   const corroboration = new Map<number, number>();
   const replaced = new Map<number, Finding>();
@@ -100,11 +140,7 @@ function settle(findings: readonly Finding[], groups: readonly (readonly number[
   for (const group of groups) {
     if (group.length < 2) continue;
     const ordered = [...group].sort((a, b) => a - b);
-    const kept = ordered.reduce((best, number) =>
-      SEVERITY_ORDER.indexOf(findings[number - 1]!.severity) < SEVERITY_ORDER.indexOf(findings[best - 1]!.severity)
-        ? number
-        : best,
-    );
+    const kept = pickKept(findings, ordered);
     for (const number of ordered) if (number !== kept) dropped.add(number);
     corroboration.set(kept, new Set(ordered.map((number) => findings[number - 1]!.focus)).size);
 

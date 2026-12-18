@@ -11,7 +11,7 @@ import { MAX_BATCHES, planBatches, type BatchItem } from './batch.ts';
 import { ChangeSet } from './changedFile.ts';
 import { deriveConfidence } from './confidence.ts';
 import { listUnreviewedFiles, runChecks } from './checks.ts';
-import { buildDedupPrompt, createSubmitGroupsTool, selectForDedup, settleGroups } from './dedup.ts';
+import { buildDedupPrompt, createSubmitGroupsTool, describeGroups, selectForDedup, settleGroups } from './dedup.ts';
 import { ReviewFailureError, type ParsedReviewOutput } from './findings.ts';
 import { REVIEW_FOCUSES, type ReviewFocus } from './focus.ts';
 import {
@@ -51,6 +51,7 @@ import {
   recordDeclarationDecision,
   recordDiscussionStates,
   recordFindingDecision,
+  recordDeduplication,
   recordFindings,
   recordJudgment,
   recordModelRequest,
@@ -235,7 +236,10 @@ export class AgentReviewEngine implements ReviewEngine {
         const onDropped = dropRecorder(span);
         outputs.forEach((output, i) => {
           const run = runs[i]!;
-          const kept = run.scope.filterFindings(output.findings, changes, logger, onDropped);
+          // The drop event holds the review focus of the run (`trace-finding-origin` design, Decision 2).
+          const kept = run.scope.filterFindings(output.findings, changes, logger, (finding, reason, extra) =>
+            onDropped({ ...finding, focus: run.focus.name }, reason, extra),
+          );
           // The deduplication step counts the review focuses of a group (`record-review-confidence`, Decision 1).
           findings.push(...kept.map((finding) => ({ ...finding, focus: run.focus.name })));
           perFocus.set(run.focus.name, (perFocus.get(run.focus.name) ?? 0) + kept.length);
@@ -854,7 +858,10 @@ export class AgentReviewEngine implements ReviewEngine {
    * `deduplication_failed` (`harden-run-failures` design, Decision 3). */
   private async deduplicate(findings: Finding[], logger: Logger, warnings: ReviewWarning[]): Promise<Finding[]> {
     const sent = selectForDedup(findings);
-    if (sent.length === 0) return settleGroups(findings, []);
+    if (sent.length === 0) {
+      recordDeduplication(this.telemetry, findings, describeGroups(findings, []));
+      return settleGroups(findings, []);
+    }
 
     return this.step('deduplication', async (span) => {
       const spec: RunSpec<number[][]> = {
@@ -882,9 +889,11 @@ export class AgentReviewEngine implements ReviewEngine {
         );
         warnings.push({ code: 'deduplication_failed' });
         span.setStatus({ status: 'error', error: { name: 'ReviewFailureError', message: error.message } });
+        recordDeduplication(this.telemetry, findings, describeGroups(findings, []));
         return settleGroups(findings, []);
       }
 
+      recordDeduplication(span, findings, describeGroups(findings, groups));
       const kept = settleGroups(findings, groups);
       logger.info(
         { before: findings.length, after: kept.length },

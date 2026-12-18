@@ -1,6 +1,7 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { NOOP_TELEMETRY_CONTEXT, type SpanAttributes, type TelemetrySpan } from '@earendil-works/pi-telemetry';
+import type { GroupDescription } from './dedup.ts';
 import type { Finding, ReviewDiscussion } from '../types.ts';
 
 // The spans and the content of a review run (`export-review-traces` design,
@@ -40,6 +41,7 @@ export function dropRecorder(span: TelemetrySpan): OnDropped {
       'picr.file': finding.file,
       'picr.line': finding.line,
       'picr.end_line': finding.endLine,
+      'picr.focus': finding.focus,
       'picr.reason': reason,
       ...extra,
     });
@@ -173,6 +175,25 @@ export function recordFindings(span: TelemetrySpan, findings: readonly Finding[]
       'picr.relates_to': finding.relatesTo,
     });
   }
+}
+
+/** One `picr.finding.deduplicated` event for each finding that enters the deduplication step: the review
+ * focus that proposed it, its group, and the outcome (`trace-finding-origin` design, Decisions 1 and 3). */
+export function recordDeduplication(
+  span: TelemetrySpan,
+  findings: readonly Finding[],
+  descriptions: readonly GroupDescription[],
+): void {
+  findings.forEach((finding, index) => {
+    const description = descriptions[index] ?? { outcome: 'single' as const };
+    span.addEvent('picr.finding.deduplicated', {
+      ...findingPlace(finding),
+      'picr.focus': finding.focus,
+      'picr.dedup.outcome': description.outcome,
+      'picr.dedup.group': description.group,
+      'picr.corroboration': description.corroboration,
+    });
+  });
 }
 
 /** The `picr.finding.verdict` event of one verdict of the verification step. */
